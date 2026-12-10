@@ -1,6 +1,10 @@
 ### Version History
 
 
+#### v0.1.53
+- Added MuRS multi-resolution CQT spectrograms
+
+
 #### v0.1.52
 - Added linked annotations and MEI persistence
 

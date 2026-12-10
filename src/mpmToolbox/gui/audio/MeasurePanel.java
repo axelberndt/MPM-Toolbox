@@ -290,7 +290,16 @@ public class MeasurePanel extends WebPanel {
      * @param millisec the time (ms) corresponding to the current mouse x position
      */
     protected void paintAnnotationMouseInfo(Graphics2D g2, double millisec) {
-        int labelRow = 2;
+        this.paintAnnotationMouseInfo(g2, millisec, 2);
+    }
+
+    /**
+     * Draw annotation values starting at the given overlay row.
+     * @param g2 graphics context
+     * @param millisec time in milliseconds at the mouse cursor
+     * @param labelRow first overlay row
+     */
+    protected void paintAnnotationMouseInfo(Graphics2D g2, double millisec, int labelRow) {
         int lineStep = (int) (Settings.getDefaultFontSize() * 1.4f);
         int colorIdx = 0;
         for (MeasurementData data : this.parent.getAnnotations()) {

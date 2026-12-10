@@ -25,6 +25,7 @@ MPM Toolbox makes use of the following third party libraries:
 - [ONNX](https://github.com/onnx/onnx) v1.13.1, Apache License v2.0.
 - [SQLite JDBC Driver](https://github.com/xerial/sqlite-jdbc) v3.40.0.0 by Taro L. Saito, Apache License v2.0.
 - [meico](https://github.com/cemfi/meico) by Axel Berndt, GNU GPL version 3.0.
+- [MuRS](https://github.com/LarsEngeln/MultiRes-Spectrograms) v0.1 by Lars Engeln, MIT License (bundled with meico).
 
 We publish MPM Toolbox under GNU GPL version 3.0. MPM Toolbox's development is part of a project that was funded by the [Fritz Thyssen Foundation](https://www.fritz-thyssen-stiftung.de/en/) (2019-2023) and [Stiftung Innovation in der Hochschullehre](https://stiftung-hochschullehre.de/en/) via [Netzwerk 4.0 der Musikhochschulen](https://www.netzwerk-musikhochschulen.de) (2023). If you integrate MPM Toolbox or parts of it with your project make sure that you do not conflict with any of the above licenses.
 
