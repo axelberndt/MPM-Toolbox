@@ -1,6 +1,10 @@
 ### Version History
 
 
+#### v0.1.48
+- Added configurable measure display in MSM and MPM trees
+
+
 #### v0.1.47
 - Added CSV measurements and alignment snapping
 
