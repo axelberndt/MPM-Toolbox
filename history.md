@@ -1,6 +1,10 @@
 ### Version History
 
 
+#### v0.1.49
+- Unified score interaction and workspace UI
+
+
 #### v0.1.48
 - Added configurable measure display in MSM and MPM trees
 

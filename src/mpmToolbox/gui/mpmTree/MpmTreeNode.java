@@ -8,7 +8,6 @@ import com.alee.laf.tree.TreeNodeParameters;
 import com.alee.laf.tree.UniqueNode;
 import meico.mei.Helper;
 import meico.mpm.elements.*;
-import meico.mpm.elements.TemporalValue;
 import meico.mpm.elements.maps.GenericMap;
 import meico.mpm.elements.maps.ImprecisionMap;
 import meico.mpm.elements.metadata.Author;
@@ -17,7 +16,6 @@ import meico.mpm.elements.metadata.Metadata;
 import meico.mpm.elements.metadata.RelatedResource;
 import meico.mpm.elements.styles.*;
 import meico.mpm.elements.styles.defs.*;
-import mpmToolbox.gui.msmTree.MsmTreeNode;
 import mpmToolbox.projectData.ProjectData;
 import mpmToolbox.gui.MeasureNumberLookup;
 import mpmToolbox.gui.Settings;
@@ -727,6 +725,38 @@ public class MpmTreeNode extends UniqueNode<MpmTreeNode, Object> implements Text
 
         GenericMap map = (GenericMap) this.getParent().getUserObject(); // get the map
         map.sort();                                                     // after changing the date it must reorder its elements
+    }
+
+    /**
+     * Sets the noteid attribute of note-bound performance instructions.
+     * This currently applies to articulation and ornament map entries.
+     * @param noteId MSM note xml:id, with or without leading '#'; empty removes the attribute
+     */
+    public void setNoteId(String noteId) {
+        switch (this.getType()) {
+            case articulation:
+            case ornament:
+                break;
+            default:
+                return;
+        }
+
+        Element element = (Element) this.getUserObject();
+        Attribute noteIdAttr = Helper.getAttribute("noteid", element);
+
+        if ((noteId == null) || noteId.isEmpty()) {
+            if (noteIdAttr != null) {
+                element.removeAttribute(noteIdAttr);
+            }
+            return;
+        }
+
+        String value = noteId.startsWith("#") ? noteId : "#" + noteId;
+        if (noteIdAttr == null) {
+            element.addAttribute(new Attribute("noteid", value));
+        } else {
+            noteIdAttr.setValue(value);
+        }
     }
 
     /**

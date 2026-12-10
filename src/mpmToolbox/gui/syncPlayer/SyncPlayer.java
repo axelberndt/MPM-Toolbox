@@ -308,7 +308,7 @@ public class SyncPlayer extends WebPanel {
         if (selectThis != null)
             this.performanceChooser.setSelectedItem(selectThis);
         else                                                        // if the previously selected item could not be found in the newly assembled list
-            this.performanceChooser.setSelectedIndex(0);            // select item 0 by default
+            this.performanceChooser.setSelectedIndex(this.performanceChooser.getItemCount() - 1);            // select most recent item by default
     }
 
     /**
@@ -332,6 +332,48 @@ public class SyncPlayer extends WebPanel {
             PerformanceChooserItem item = (PerformanceChooserItem) this.performanceChooser.getItemAt(i);
             if (item.getValue() == performance) {
                 this.performanceChooser.setSelectedItem(item);
+            }
+        }
+    }
+
+    /**
+     * @return the name of the selected performance entry (also for the special entries) or null
+     */
+    public String getSelectedPerformanceName() {
+        Object item = this.performanceChooser.getSelectedItem();
+        return (item == null) ? null : item.toString();
+    }
+
+    /**
+     * select the performance entry with the given name; no effect if there is none
+     * @param name
+     */
+    public void selectPerformanceByName(String name) {
+        for (int i = 0; i < this.performanceChooser.getItemCount(); ++i) {
+            if (this.performanceChooser.getItemAt(i).toString().equals(name)) {
+                this.performanceChooser.setSelectedIndex(i);
+                return;
+            }
+        }
+    }
+
+    /**
+     * @return the name of the selected MIDI output port or null
+     */
+    public String getSelectedMidiPortName() {
+        MidiDevice.Info info = (MidiDevice.Info) this.midiPortChooser.getSelectedItem();
+        return (info == null) ? null : info.getName();
+    }
+
+    /**
+     * select the MIDI output port with the given name; no effect if there is none
+     * @param name
+     */
+    public void selectMidiPortByName(String name) {
+        for (int i = 0; i < this.midiPortChooser.getItemCount(); ++i) {
+            if (((MidiDevice.Info) this.midiPortChooser.getItemAt(i)).getName().equals(name)) {
+                this.midiPortChooser.setSelectedIndex(i);
+                return;
             }
         }
     }
@@ -603,6 +645,7 @@ public class SyncPlayer extends WebPanel {
             this.runnable = new PlaybackRunnable(this);
             this.runnable.start(relativePosition);                      // start the new runnable
         }
+        this.parent.repaintScoreDisplay();
     }
 
     /**
@@ -631,6 +674,8 @@ public class SyncPlayer extends WebPanel {
             this.runnable.jumpTo(relativePosition);
         else
             this.runnable.start(relativePosition);                      // start the new runnable
+
+        this.parent.repaintScoreDisplay();
     }
 
     /**
@@ -642,6 +687,7 @@ public class SyncPlayer extends WebPanel {
             this.playButton.setText("<html><p style=\"font-size:  large\">\u25B6</p></html>");                          // set the playButton's symbol to ▶
             this.runnable.stop();                                       // terminate the current runnable/thread, this will also stop the players
             this.runnable = null;
+            this.parent.repaintScoreDisplay();
             return true;
         }
         return false;

@@ -17,6 +17,7 @@ import mpmToolbox.gui.mpmTree.MpmTree;
 import mpmToolbox.gui.mpmTree.MpmTreeNode;
 import mpmToolbox.gui.score.ScoreDisplayPanel;
 import mpmToolbox.projectData.score.ScoreNode;
+import mpmToolbox.projectData.score.ScorePage;
 import nu.xom.Attribute;
 import nu.xom.Element;
 
@@ -33,19 +34,34 @@ import java.util.ArrayList;
 public class PlaceAndCreateContextMenu extends WebPopupMenu {
     protected final ScoreDisplayPanel parent;   // the parent interface widget
     private final Point mousePosInImage;        // the pixel position in the score page that corresponds to the mouse event
+    private final ArrayList<Element> selectedMsmNotes;
 
     /**
      * constructor
      * @param mousePosInImage
      */
     public PlaceAndCreateContextMenu(Point mousePosInImage, ScoreDisplayPanel parent) {
+        this(mousePosInImage, parent, null);
+    }
+
+    /**
+     * constructor
+     * @param mousePosInImage
+     * @param parent
+     * @param selectedMsmNotes the currently selected MSM notes, if any
+     */
+    public PlaceAndCreateContextMenu(Point mousePosInImage, ScoreDisplayPanel parent, ArrayList<Element> selectedMsmNotes) {
         super();
 
         this.parent = parent;
         this.mousePosInImage = mousePosInImage;
+        this.selectedMsmNotes = (selectedMsmNotes == null) ? new ArrayList<>() : selectedMsmNotes;
 
         this.add(this.createPerformanceInstructionPopupSubmenu());      // create performance instruction in the score
-        this.add(this.repositionPerformanceInstructionPopupSubmenu());  // place a performance instruction on the score
+        if (this.selectedMsmNotes.size() <= 1) {
+            this.add(this.repositionPerformanceInstructionPopupSubmenu());  // place a performance instruction on the score
+        }
+        this.add(this.tryPlaceAllUnplacedKidsMenuItem());
     }
 
     /**
@@ -53,14 +69,15 @@ public class PlaceAndCreateContextMenu extends WebPopupMenu {
      * @return
      */
     private WebMenu createPerformanceInstructionPopupSubmenu() {
-        MpmTree mpmTree = this.parent.getParentScoreDocumentData().getParent().getMpmTree();
+        MpmTree mpmTree = this.parent.getScoreDocumentData().getProjectPane().getMpmTree();
         WebMenu creationMenu = new WebMenu("New Performance Instruction in");
 
-        // Which date should the instruction be associated to? Here we choose the date of the anchor node or 0.0 if there is no anchor node.
-        final ScoreNode anchor = this.parent.getAnchorNode();
+        // Which date should the instruction be associated to? Use the selected note, or the hover anchor if none is selected.
+        final ScoreNode anchor = this.getEditorAnchor();
+        final Point placementPoint = this.mousePosInImage;
 
         // choose the performance where the instruction should be added
-        for (Performance performance : this.parent.getParentScoreDocumentData().getParent().getMpm().getAllPerformances()) {
+        for (Performance performance : this.parent.getScoreDocumentData().getProjectPane().getMpm().getAllPerformances()) {
             WebMenu performanceMenu = new WebMenu(performance.getName());
             MpmTreeNode performanceNode = mpmTree.findNode(performance, false);
 
@@ -79,63 +96,63 @@ public class PlaceAndCreateContextMenu extends WebPopupMenu {
 
                 // choose instruction type and specify the action when it is clicked
                 WebMenuItem articulationItem = new WebMenuItem("Articulation");
-                articulationItem.addActionListener(actionEvent -> PlaceAndCreateContextMenu.addArticulation(datedNode, mpmTree, anchor, this.mousePosInImage, this));
+                articulationItem.addActionListener(actionEvent -> PlaceAndCreateContextMenu.addArticulation(datedNode, mpmTree, anchor, placementPoint, this));
                 datedMenu.getKey().add(articulationItem);
 
                 WebMenuItem asynchronyItem = new WebMenuItem("Asynchrony");
-                asynchronyItem.addActionListener(actionEvent -> PlaceAndCreateContextMenu.addAsynchrony(datedNode, mpmTree, anchor, this.mousePosInImage, this));
+                asynchronyItem.addActionListener(actionEvent -> PlaceAndCreateContextMenu.addAsynchrony(datedNode, mpmTree, anchor, placementPoint, this));
                 datedMenu.getKey().add(asynchronyItem);
 
                 WebMenuItem dynamicsItem = new WebMenuItem("Dynamics");
-                dynamicsItem.addActionListener(actionEvent -> PlaceAndCreateContextMenu.addDynamics(datedNode, mpmTree, anchor, this.mousePosInImage, this));
+                dynamicsItem.addActionListener(actionEvent -> PlaceAndCreateContextMenu.addDynamics(datedNode, mpmTree, anchor, placementPoint, this));
                 datedMenu.getKey().add(dynamicsItem);
 
                 WebMenuItem metricalAccentuationItem = new WebMenuItem("Metrical Accentuation");
-                metricalAccentuationItem.addActionListener(actionEvent -> PlaceAndCreateContextMenu.addAccentuationPattern(datedNode, mpmTree, anchor, this.mousePosInImage, this));
+                metricalAccentuationItem.addActionListener(actionEvent -> PlaceAndCreateContextMenu.addAccentuationPattern(datedNode, mpmTree, anchor, placementPoint, this));
                 datedMenu.getKey().add(metricalAccentuationItem);
 
                 WebMenuItem ornamentItem = new WebMenuItem("Ornament");
-                ornamentItem.addActionListener(actionEvent -> PlaceAndCreateContextMenu.addOrnament(datedNode, mpmTree, anchor, this.mousePosInImage, this));
+                ornamentItem.addActionListener(actionEvent -> PlaceAndCreateContextMenu.addOrnament(datedNode, mpmTree, anchor, placementPoint, this));
                 datedMenu.getKey().add(ornamentItem);
 
                 WebMenuItem rubatoItem = new WebMenuItem("Rubato");
-                rubatoItem.addActionListener(actionEvent -> PlaceAndCreateContextMenu.addRubato(datedNode, mpmTree, anchor, this.mousePosInImage, this));
+                rubatoItem.addActionListener(actionEvent -> PlaceAndCreateContextMenu.addRubato(datedNode, mpmTree, anchor, placementPoint, this));
                 datedMenu.getKey().add(rubatoItem);
 
                 WebMenuItem tempoItem = new WebMenuItem("Tempo");
-                tempoItem.addActionListener(actionEvent -> PlaceAndCreateContextMenu.addTempo(datedNode, mpmTree, anchor, this.mousePosInImage, this));
+                tempoItem.addActionListener(actionEvent -> PlaceAndCreateContextMenu.addTempo(datedNode, mpmTree, anchor, placementPoint, this));
                 datedMenu.getKey().add(tempoItem);
 
                 WebMenu randomizationItem = new WebMenu("Randomization");
                 WebMenuItem randomDynamicsItem = new WebMenuItem("Dynamics");
-                randomDynamicsItem.addActionListener(actionEvent -> PlaceAndCreateContextMenu.addDistribution(datedNode, mpmTree, anchor, this.mousePosInImage, this, Mpm.IMPRECISION_MAP_DYNAMICS));
+                randomDynamicsItem.addActionListener(actionEvent -> PlaceAndCreateContextMenu.addDistribution(datedNode, mpmTree, anchor, placementPoint, this, Mpm.IMPRECISION_MAP_DYNAMICS));
                 randomizationItem.add(randomDynamicsItem);
                 WebMenuItem randomTimingItem = new WebMenuItem("Timing");
-                randomTimingItem.addActionListener(actionEvent -> PlaceAndCreateContextMenu.addDistribution(datedNode, mpmTree, anchor, this.mousePosInImage, this, Mpm.IMPRECISION_MAP_TIMING));
+                randomTimingItem.addActionListener(actionEvent -> PlaceAndCreateContextMenu.addDistribution(datedNode, mpmTree, anchor, placementPoint, this, Mpm.IMPRECISION_MAP_TIMING));
                 randomizationItem.add(randomTimingItem);
                 WebMenuItem randomTondedurationItem = new WebMenuItem("Tone Duration");
-                randomTondedurationItem.addActionListener(actionEvent -> PlaceAndCreateContextMenu.addDistribution(datedNode, mpmTree, anchor, this.mousePosInImage, this, Mpm.IMPRECISION_MAP_TONEDURATION));
+                randomTondedurationItem.addActionListener(actionEvent -> PlaceAndCreateContextMenu.addDistribution(datedNode, mpmTree, anchor, placementPoint, this, Mpm.IMPRECISION_MAP_TONEDURATION));
                 randomizationItem.add(randomTondedurationItem);
                 WebMenuItem randomTuningItem = new WebMenuItem("Tuning");
-                randomTuningItem.addActionListener(actionEvent -> PlaceAndCreateContextMenu.addDistribution(datedNode, mpmTree, anchor, this.mousePosInImage, this, Mpm.IMPRECISION_MAP_TUNING));
+                randomTuningItem.addActionListener(actionEvent -> PlaceAndCreateContextMenu.addDistribution(datedNode, mpmTree, anchor, placementPoint, this, Mpm.IMPRECISION_MAP_TUNING));
                 randomizationItem.add(randomTuningItem);
                 datedMenu.getKey().add(randomizationItem);
 
                 WebMenu styleSwitchItem = new WebMenu("Style Switch");
                 WebMenuItem articulationStyleSwitchItem = new WebMenuItem("Articulation Style");
-                articulationStyleSwitchItem.addActionListener(actionEvent -> PlaceAndCreateContextMenu.addStyleSwitch(datedNode, mpmTree, anchor, this.mousePosInImage, this, Mpm.ARTICULATION_MAP));
+                articulationStyleSwitchItem.addActionListener(actionEvent -> PlaceAndCreateContextMenu.addStyleSwitch(datedNode, mpmTree, anchor, placementPoint, this, Mpm.ARTICULATION_MAP));
                 styleSwitchItem.add(articulationStyleSwitchItem);
                 WebMenuItem dynamicsStyleSwitchItem = new WebMenuItem("Dynamics Style");
-                dynamicsStyleSwitchItem.addActionListener(actionEvent -> PlaceAndCreateContextMenu.addStyleSwitch(datedNode, mpmTree, anchor, this.mousePosInImage, this, Mpm.DYNAMICS_MAP));
+                dynamicsStyleSwitchItem.addActionListener(actionEvent -> PlaceAndCreateContextMenu.addStyleSwitch(datedNode, mpmTree, anchor, placementPoint, this, Mpm.DYNAMICS_MAP));
                 styleSwitchItem.add(dynamicsStyleSwitchItem);
                 WebMenuItem metricalAccentuationStyleSwitchItem = new WebMenuItem("Metrical Accentuation Style");
-                metricalAccentuationStyleSwitchItem.addActionListener(actionEvent -> PlaceAndCreateContextMenu.addStyleSwitch(datedNode, mpmTree, anchor, this.mousePosInImage, this, Mpm.METRICAL_ACCENTUATION_MAP));
+                metricalAccentuationStyleSwitchItem.addActionListener(actionEvent -> PlaceAndCreateContextMenu.addStyleSwitch(datedNode, mpmTree, anchor, placementPoint, this, Mpm.METRICAL_ACCENTUATION_MAP));
                 styleSwitchItem.add(metricalAccentuationStyleSwitchItem);
                 WebMenuItem rubatoStyleSwitchItem = new WebMenuItem("Rubato Style");
-                rubatoStyleSwitchItem.addActionListener(actionEvent -> PlaceAndCreateContextMenu.addStyleSwitch(datedNode, mpmTree, anchor, this.mousePosInImage, this, Mpm.RUBATO_MAP));
+                rubatoStyleSwitchItem.addActionListener(actionEvent -> PlaceAndCreateContextMenu.addStyleSwitch(datedNode, mpmTree, anchor, placementPoint, this, Mpm.RUBATO_MAP));
                 styleSwitchItem.add(rubatoStyleSwitchItem);
                 WebMenuItem tempoStyleSwitchItem = new WebMenuItem("Tempo Style");
-                tempoStyleSwitchItem.addActionListener(actionEvent -> PlaceAndCreateContextMenu.addStyleSwitch(datedNode, mpmTree, anchor, this.mousePosInImage, this, Mpm.TEMPO_MAP));
+                tempoStyleSwitchItem.addActionListener(actionEvent -> PlaceAndCreateContextMenu.addStyleSwitch(datedNode, mpmTree, anchor, placementPoint, this, Mpm.TEMPO_MAP));
                 styleSwitchItem.add(tempoStyleSwitchItem);
                 datedMenu.getKey().add(styleSwitchItem);
             }
@@ -152,7 +169,7 @@ public class PlaceAndCreateContextMenu extends WebPopupMenu {
      * @return
      */
     private JMenuItem repositionPerformanceInstructionPopupSubmenu() {
-        MpmTreeNode currentNode = this.parent.getParentScoreDocumentData().getParent().getMpmTree().getSelectedNode();            // get the currently selected node
+        MpmTreeNode currentNode = this.parent.getScoreDocumentData().getProjectPane().getMpmTree().getSelectedNode();            // get the currently selected node
 
         if ((currentNode == null) || !currentNode.isMapEntryType()) {
             WebMenuItem placeInstructionHere = new WebMenuItem("Place instruction here");
@@ -222,19 +239,101 @@ public class PlaceAndCreateContextMenu extends WebPopupMenu {
 
         for (Element e : this.parent.getAnchorNode().getAssociatedElements()) {              // for each element that is associated with this ONGNode
             String date = Helper.getAttributeValue("date", e);
+            String id = Helper.getAttributeValue("id", e);
             WebMenuItem placeAndChangeDate = new WebMenuItem("Set its date to " + date);
             placeAndChangeDate.addActionListener(actionEvent -> {
                 repositionPerformanceInstruction(currentNode, mousePosInImage, this, true); // position the object in the score
                 currentNode.setDate(Double.parseDouble(date));                              // set the new date and reorder the parent map accordingly
+                currentNode.setNoteId(id);                                                  // set the new note ID
                 Performance performance = currentNode.getPerformance();                     // get the performance that this node belongs to
-                this.parent.getParentScoreDocumentData().getParent().getMpmTree().reloadNode(currentNode.getParent());      // update MPM subtree
-                MpmEditingTools.updateAudioAlignment(performance, this.parent.getParentScoreDocumentData().getParent(), instructionType.equals("Tempo"));    // the piano roll visualization of this performance in the audio frame must be kept up to date
+                this.parent.getScoreDocumentData().getProjectPane().getMpmTree().reloadNode(currentNode.getParent());      // update MPM subtree
+                MpmEditingTools.updateAudioAlignment(performance, this.parent.getScoreDocumentData().getProjectPane(), instructionType.equals("Tempo"));    // the piano roll visualization of this performance in the audio frame must be kept up to date
             });
             placeAndChangeDate.setToolTipText("The date can be edited later on.");
             placeInstructionHere.add(placeAndChangeDate);
         }
 
         return placeInstructionHere;
+    }
+
+    /**
+     * Creates the batch-placement action for all unplaced dated children of the current performance.
+     * @return the menu item
+     */
+    private JMenuItem tryPlaceAllUnplacedKidsMenuItem() {
+        WebMenuItem item = new WebMenuItem("automatic placement");
+        MpmTreeNode selectedNode = this.parent.getScoreDocumentData().getSelectedMpmNode();
+        MpmTree mpmTree = this.parent.getScoreDocumentData().getProjectPane().getMpmTree();
+        Performance selectedPerformance = (selectedNode == null) ? null : selectedNode.getPerformance();
+        MpmTreeNode performanceNode = (selectedPerformance == null) ? null : mpmTree.findNode(selectedPerformance, false);
+        if (performanceNode == null) {
+            item.setEnabled(false);
+            item.setToolTipText("Select a performance or one of its dated children first.");
+            return item;
+        }
+
+        if (this.collectUnplacedDatedNodes(performanceNode).isEmpty()) {
+            item.setEnabled(false);
+            item.setToolTipText("No unplaced dated nodes found in the current performance.");
+            return item;
+        }
+
+        item.addActionListener(actionEvent -> this.placeAllUnplacedKids(performanceNode));
+        item.setToolTipText("Places all unplaced dated MPM nodes in the current performance.");
+        return item;
+    }
+
+    /**
+     * Places all unplaced dated nodes of the given performance using score-aware candidate positions.
+     * @param performanceNode the current performance node
+     */
+    private void placeAllUnplacedKids(MpmTreeNode performanceNode) {
+        boolean placedAny = false;
+
+        for (MpmTreeNode node : this.collectUnplacedDatedNodes(performanceNode)) {
+            Point placement = this.findPlacementPoint(node);
+            if (placement == null) {
+                continue;
+            }
+
+            this.placePerformanceInstruction(node, placement);
+            placedAny = true;
+        }
+        if (placedAny) {
+            this.parent.repaint();
+        }
+    }
+
+    /**
+     * Collects all dated map-entry nodes below the given performance that are not yet placed on the score page.
+     * @param performanceNode the performance to inspect
+     * @return the unplaced dated nodes
+     */
+    private ArrayList<MpmTreeNode> collectUnplacedDatedNodes(MpmTreeNode performanceNode) {
+        ArrayList<MpmTreeNode> result = new ArrayList<>();
+        if (performanceNode == null) {
+            return result;
+        }
+
+        MpmTree mpmTree = this.parent.getScoreDocumentData().getProjectPane().getMpmTree();
+        ArrayList<MpmTreeNode> nodes = mpmTree.getAllMapEntryNodes(performanceNode);
+        for (MpmTreeNode node : nodes) {
+            if ((node == null) || (node.getType() == MpmTreeNode.MpmNodeType.style)) {
+                continue;
+            }
+
+            Element element = (Element) node.getUserObject();
+            if (this.parent.getScoreDocumentData().getProjectPane().getScore().contains(element)) {
+                continue;
+            }
+
+            if (this.findReferenceScoreNode(node) == null) {
+                continue;
+            }
+
+            result.add(node);
+        }
+        return result;
     }
 
     /**
@@ -248,24 +347,172 @@ public class PlaceAndCreateContextMenu extends WebPopupMenu {
         // update the associated data in the project data structure
         Element object = (Element) currentNode.getUserObject();                 // get the element
         ScoreNode objectNode = self.parent.getScorePage().addEntry(position.getX(), position.getY(), object);
-        self.parent.getParentScoreDocumentData().getParent().getMpmTree().updateNode(currentNode);          // update the indication that the instruction is associated to a pixel position now
+        self.parent.getScoreDocumentData().getProjectPane().getMpmTree().updateNode(currentNode);          // update the indication that the instruction is associated to a pixel position now
 
         // if the cursor in the MPM tree should not increment, i.e. select the next map node, it should at leas select the current node
         if (!incrementTreeCursor) {
-            self.parent.getParentScoreDocumentData().getParent().getMpmTree().setSelectedNode(currentNode);                   // select it
-            self.parent.getParentScoreDocumentData().getParent().getMpmTree().scrollPathToVisible(currentNode.getTreePath()); // scroll the tree so the node is visible
+            self.parent.getScoreDocumentData().getProjectPane().getMpmTree().setSelectedNode(currentNode);                   // select it
+            self.parent.getScoreDocumentData().getProjectPane().getMpmTree().scrollPathToVisible(currentNode.getTreePath()); // scroll the tree so the node is visible
             return;
         }
 
         // in the MPM tree find and select the next node
         for (MpmTreeNode nextNode = currentNode.getNextNode(); nextNode != null; nextNode = nextNode.getNextNode()) {
             if (nextNode.isMapEntryType()) {                                                                // if the node is an entry in an MPM map
-                self.parent.getParentScoreDocumentData().getParent().getMpmTree().setSelectedNode(nextNode);                   // select it
-                self.parent.getParentScoreDocumentData().getParent().getMpmTree().scrollPathToVisible(nextNode.getTreePath()); // scroll the tree so the node is visible
+                self.parent.getScoreDocumentData().getProjectPane().getMpmTree().setSelectedNode(nextNode);                   // select it
+                self.parent.getScoreDocumentData().getProjectPane().getMpmTree().scrollPathToVisible(nextNode.getTreePath()); // scroll the tree so the node is visible
                 return;
             }
         }
-        self.parent.getParentScoreDocumentData().getParent().getMpmTree().clearSelection();                 // no node was found (null because end of tree), clear the selection so the next click won't overwrite the last node's coordinates
+        self.parent.getScoreDocumentData().getProjectPane().getMpmTree().clearSelection();                 // no node was found (null because end of tree), clear the selection so the next click won't overwrite the last node's coordinates
+    }
+
+    /**
+     * Applies a created performance instruction to all selected notes when multiselect is active.
+     * @param map the target map
+     * @param sourceElement the element that was just created
+     * @param datedNode the dated environment node
+     * @param mpmTree the tree owning the map
+     * @param self the popup menu instance
+     * @return true when extra copies were created
+     */
+    private boolean applyCreatedElementToSelectedNotes(GenericMap map, Element sourceElement, MpmTreeNode datedNode, MpmTree mpmTree, PlaceAndCreateContextMenu self) {
+        if (this.selectedMsmNotes.size() <= 1) {
+            return false;
+        }
+
+        Element firstSelectedNote = this.selectedMsmNotes.get(0);
+        ScoreNode firstNoteNode = this.parent.getScorePage().getNode(firstSelectedNote);
+        this.applyNoteReference(sourceElement, firstSelectedNote, datedNode, mpmTree);
+
+        Point offset = this.getSelectionOffset();
+        if (firstNoteNode != null) {
+            this.parent.getScorePage().addEntry(firstNoteNode.getX() + offset.x, firstNoteNode.getY() + offset.y, sourceElement);
+        }
+
+        boolean copied = false;
+        for (int i = 1; i < this.selectedMsmNotes.size(); ++i) {
+            Element selectedNote = this.selectedMsmNotes.get(i);
+            ScoreNode noteNode = this.parent.getScorePage().getNode(selectedNote);
+            if (noteNode == null) {
+                continue;
+            }
+
+            Element copy = sourceElement.copy();
+            Attribute id = copy.getAttribute("id", "http://www.w3.org/XML/1998/namespace");
+            if (id != null) {
+                id.setValue(id.getValue() + "_mpmToolbox-copy_" + java.util.UUID.randomUUID());
+            }
+
+            this.applyNoteReference(copy, selectedNote, datedNode, mpmTree);
+
+            map.addElement(copy);
+            this.parent.getScorePage().addEntry(noteNode.getX() + offset.x, noteNode.getY() + offset.y, copy);
+            copied = true;
+        }
+
+        if ((firstNoteNode != null) || copied) {
+            mpmTree.reloadNode(datedNode);
+        }
+        return copied;
+    }
+
+    /**
+     * Makes sure a created performance element matches a specific note's noteid and date.
+     * @param performanceElement the created/duplicated performance element
+     * @param noteElement the reference MSM note
+     * @param datedNode the dated environment node
+     * @param mpmTree the owning tree
+     */
+    private void applyNoteReference(Element performanceElement, Element noteElement, MpmTreeNode datedNode, MpmTree mpmTree) {
+        String noteId = Helper.getAttributeValue("id", noteElement);
+        Attribute noteIdAttr = performanceElement.getAttribute("noteid");
+        if ((noteId != null) && !noteId.isEmpty()) {
+            if (noteIdAttr == null) {
+                performanceElement.addAttribute(new Attribute("noteid", "#" + noteId));
+            } else {
+                noteIdAttr.setValue("#" + noteId);
+            }
+        } else if (noteIdAttr != null) {
+            performanceElement.removeAttribute(noteIdAttr);
+        }
+
+        String noteDate = Helper.getAttributeValue("date", noteElement);
+        Attribute dateAttr = performanceElement.getAttribute("date");
+        if ((noteDate != null) && !noteDate.isEmpty()) {
+            double msmDate = Double.parseDouble(noteDate);
+            double performanceDate = this.toPerformanceDate(msmDate, datedNode, mpmTree);
+            if (dateAttr == null) {
+                performanceElement.addAttribute(new Attribute("date", String.valueOf(performanceDate)));
+            } else {
+                dateAttr.setValue(String.valueOf(performanceDate));
+            }
+        }
+    }
+
+    /**
+     * Gets the note that should seed the editor dialog.
+     * @return the current hover anchor, or the first selected note if there is no hover anchor
+     */
+    private ScoreNode getEditorAnchor() {
+        ScoreNode anchorNode = this.parent.getAnchorNode();
+        if (anchorNode != null) {
+            return anchorNode;
+        }
+
+        if (!this.selectedMsmNotes.isEmpty()) {
+            ScoreNode selectedNode = this.parent.getScorePage().getNode(this.selectedMsmNotes.get(0));
+            if (selectedNode != null) {
+                return selectedNode;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Gets the offset from the nearest selected note to the mouse position.
+     * @return the x/y offset to apply to multiselected copies
+     */
+    private Point getSelectionOffset() {
+        if (this.selectedMsmNotes.isEmpty() || (this.mousePosInImage == null)) {
+            return new Point(0, 0);
+        }
+
+        ScoreNode nearestNoteNode = null;
+        double nearestDistance = Double.MAX_VALUE;
+        for (Element selectedNote : this.selectedMsmNotes) {
+            ScoreNode noteNode = this.parent.getScorePage().getNode(selectedNote);
+            if (noteNode == null) {
+                continue;
+            }
+
+            double dx = this.mousePosInImage.x - noteNode.getX();
+            double dy = this.mousePosInImage.y - noteNode.getY();
+            double distance = (dx * dx) + (dy * dy);
+            if (distance < nearestDistance) {
+                nearestDistance = distance;
+                nearestNoteNode = noteNode;
+            }
+        }
+
+        if (nearestNoteNode == null) {
+            return new Point(0, 0);
+        }
+
+        return new Point(this.mousePosInImage.x - (int) nearestNoteNode.getX(), this.mousePosInImage.y - (int) nearestNoteNode.getY());
+    }
+
+    /**
+     * Converts an MSM date to the matching performance date.
+     * @param msmDate the MSM date
+     * @param datedNode the performance's dated environment
+     * @param mpmTree the tree that owns the performance
+     * @return the converted performance date
+     */
+    private double toPerformanceDate(double msmDate, MpmTreeNode datedNode, MpmTree mpmTree) {
+        int ppqMsm = mpmTree.getProjectPane().getMsm().getPPQ();
+        int ppqMpm = datedNode.getPerformance().getPPQ();
+        return (msmDate * ppqMpm) / ppqMsm;
     }
 
     /**
@@ -322,6 +569,7 @@ public class PlaceAndCreateContextMenu extends WebPopupMenu {
             mpmTree.reloadNode(mapNode);                                                // update the MPM tree
             MpmTreeNode newNode = mapNode.findChildNode(map.getElement(index), false);  // get a handle to the MPM tree node of the instruction just added
             PlaceAndCreateContextMenu.repositionPerformanceInstruction(newNode, position, self, false);  // set its position on the score page
+            self.applyCreatedElementToSelectedNotes(map, map.getElement(index), datedNode, mpmTree, self);
             MpmEditingTools.updateAudioAlignment(datedNode.getPerformance(), mpmTree.getProjectPane(), false);    // update the alignment visualization in the audio frame
         } else if (deleteMapOnCancel) {                                                 // cancel
             ((Dated) datedNode.getUserObject()).removeMap(Mpm.ARTICULATION_MAP);
@@ -364,6 +612,7 @@ public class PlaceAndCreateContextMenu extends WebPopupMenu {
         MpmTreeNode mapNode = datedNode.findChildNode(map, false);                              // get a handle to the map node in the MPM tree
         MpmTreeNode newNode = mapNode.findChildNode(map.getElement(index), false);              // get a handle to the MPM tree node of the instruction just added
         PlaceAndCreateContextMenu.repositionPerformanceInstruction(newNode, position, self, false);    // the its position on the score page
+        self.applyCreatedElementToSelectedNotes(map, map.getElement(index), datedNode, mpmTree, self);
         MpmEditingTools.updateAudioAlignment(datedNode.getPerformance(), mpmTree.getProjectPane(), false);    // update the alignment visualization in the audio frame
     }
 
@@ -403,6 +652,7 @@ public class PlaceAndCreateContextMenu extends WebPopupMenu {
             mpmTree.reloadNode(mapNode);                                                // update the MPM tree
             MpmTreeNode newNode = mapNode.findChildNode(map.getElement(index), false);  // get a handle to the MPM tree node of the instruction just added
             PlaceAndCreateContextMenu.repositionPerformanceInstruction(newNode, position, self, false);  // the its position on the score page
+            self.applyCreatedElementToSelectedNotes(map, map.getElement(index), datedNode, mpmTree, self);
             MpmEditingTools.updateAudioAlignment(datedNode.getPerformance(), mpmTree.getProjectPane(), false);    // update the alignment visualization in the audio frame
         } else if (deleteMapOnCancel) {                                                 // cancel
             ((Dated) datedNode.getUserObject()).removeMap(Mpm.DYNAMICS_MAP);
@@ -446,6 +696,7 @@ public class PlaceAndCreateContextMenu extends WebPopupMenu {
             mpmTree.reloadNode(mapNode);                                                // update the MPM tree
             MpmTreeNode newNode = mapNode.findChildNode(map.getElement(index), false);  // get a handle to the MPM tree node of the instruction just added
             PlaceAndCreateContextMenu.repositionPerformanceInstruction(newNode, position, self, false);  // the its position on the score page
+            self.applyCreatedElementToSelectedNotes(map, map.getElement(index), datedNode, mpmTree, self);
             MpmEditingTools.updateAudioAlignment(datedNode.getPerformance(), mpmTree.getProjectPane(), false);    // update the alignment visualization in the audio frame
         } else if (deleteMapOnCancel) {                                                 // cancel
             ((Dated) datedNode.getUserObject()).removeMap(Mpm.METRICAL_ACCENTUATION_MAP);
@@ -489,6 +740,7 @@ public class PlaceAndCreateContextMenu extends WebPopupMenu {
             mpmTree.reloadNode(mapNode);                                                // update the MPM tree
             MpmTreeNode newNode = mapNode.findChildNode(map.getElement(index), false);  // get a handle to the MPM tree node of the instruction just added
             PlaceAndCreateContextMenu.repositionPerformanceInstruction(newNode, position, self, false);  // set its position on the score page
+            self.applyCreatedElementToSelectedNotes(map, map.getElement(index), datedNode, mpmTree, self);
             MpmEditingTools.updateAudioAlignment(datedNode.getPerformance(), mpmTree.getProjectPane(), false);    // update the alignment visualization in the audio frame
         } else if (deleteMapOnCancel) {                                                 // cancel
             ((Dated) datedNode.getUserObject()).removeMap(Mpm.ORNAMENTATION_MAP);
@@ -532,6 +784,7 @@ public class PlaceAndCreateContextMenu extends WebPopupMenu {
             mpmTree.reloadNode(mapNode);                                                // update the MPM tree
             MpmTreeNode newNode = mapNode.findChildNode(map.getElement(index), false);  // get a handle to the MPM tree node of the instruction just added
             PlaceAndCreateContextMenu.repositionPerformanceInstruction(newNode, position, self, false);  // the its position on the score page
+            self.applyCreatedElementToSelectedNotes(map, map.getElement(index), datedNode, mpmTree, self);
             MpmEditingTools.updateAudioAlignment(datedNode.getPerformance(), mpmTree.getProjectPane(), false);    // update the alignment visualization in the audio frame
         } else if (deleteMapOnCancel) {                                                 // cancel
             ((Dated) datedNode.getUserObject()).removeMap(Mpm.RUBATO_MAP);
@@ -575,6 +828,7 @@ public class PlaceAndCreateContextMenu extends WebPopupMenu {
             mpmTree.reloadNode(mapNode);                                                // update the MPM tree
             MpmTreeNode newNode = mapNode.findChildNode(map.getElement(index), false);  // get a handle to the MPM tree node of the instruction just added
             PlaceAndCreateContextMenu.repositionPerformanceInstruction(newNode, position, self, false);  // the its position on the score page
+            self.applyCreatedElementToSelectedNotes(map, map.getElement(index), datedNode, mpmTree, self);
             MpmEditingTools.updateAudioAlignment(datedNode.getPerformance(), mpmTree.getProjectPane(), true);    // update the alignment visualization in the audio frame
         } else if (deleteMapOnCancel) {                                                 // cancel
             ((Dated) datedNode.getUserObject()).removeMap(Mpm.TEMPO_MAP);
@@ -618,6 +872,7 @@ public class PlaceAndCreateContextMenu extends WebPopupMenu {
         MpmTreeNode mapNode = datedNode.findChildNode(map, false);                              // get a handle to the map node in the MPM tree
         MpmTreeNode newNode = mapNode.findChildNode(map.getElement(index), false);              // get a handle to the MPM tree node of the instruction just added
         PlaceAndCreateContextMenu.repositionPerformanceInstruction(newNode, position, self, false);    // the its position on the score page
+        self.applyCreatedElementToSelectedNotes(map, map.getElement(index), datedNode, mpmTree, self);
         MpmEditingTools.updateAudioAlignment(datedNode.getPerformance(), mpmTree.getProjectPane(), false);    // update the alignment visualization in the audio frame
     }
 
@@ -663,10 +918,202 @@ public class PlaceAndCreateContextMenu extends WebPopupMenu {
             mpmTree.reloadNode(mapNode);                                                // update the MPM tree
             MpmTreeNode newNode = mapNode.findChildNode(map.getElement(index), false);  // get a handle to the MPM tree node of the instruction just added
             PlaceAndCreateContextMenu.repositionPerformanceInstruction(newNode, position, self, false);  // the its position on the score page
+            self.applyCreatedElementToSelectedNotes(map, map.getElement(index), datedNode, mpmTree, self);
             MpmEditingTools.updateAudioAlignment(datedNode.getPerformance(), mpmTree.getProjectPane(), mapType.equals(Mpm.TEMPO_MAP));    // update the alignment visualization in the audio frame
         } else if (deleteMapOnCancel) {                                                 // cancel
             ((Dated) datedNode.getUserObject()).removeMap(mapType);
             mpmTree.reloadNode(mapNode.getParent());
         }
+    }
+
+    /**
+     * Places a single performance instruction at the specified score position.
+     * This does not change the tree selection.
+     * @param currentNode the node to place
+     * @param position the score position to use
+     */
+    private void placePerformanceInstruction(MpmTreeNode currentNode, Point position) {
+        Element object = (Element) currentNode.getUserObject();
+        this.parent.getScorePage().addEntry(position.getX(), position.getY(), object);
+        this.parent.getScoreDocumentData().getProjectPane().getMpmTree().updateNode(currentNode);
+    }
+
+    /**
+     * Resolves the score node that should serve as the reference for placing the given MPM node.
+     * noteid takes precedence; otherwise the topmost node at the same date is used.
+     * @param node the node to place
+     * @return the reference score node or null
+     */
+    private ScoreNode findReferenceScoreNode(MpmTreeNode node) {
+        Element element = (Element) node.getUserObject();
+        ScorePage scorePage = this.parent.getScorePage();
+
+        String noteId = normalizeReference(Helper.getAttributeValue("noteid", element));
+        if (!noteId.isEmpty()) {
+            for (java.util.Map.Entry<Element, ScoreNode> entry : scorePage.getAllEntries().entrySet()) {
+                Element candidate = entry.getKey();
+                if (!"note".equals(candidate.getLocalName())) {
+                    continue;
+                }
+                if (noteId.equals(getXmlId(candidate))) {
+                    return entry.getValue();
+                }
+            }
+            return null;
+        }
+
+        String dateStr = Helper.getAttributeValue("date", element);
+        if (dateStr.isEmpty()) {
+            return null;
+        }
+
+        double date = Double.parseDouble(dateStr);
+        ScoreNode result = null;
+        for (java.util.Map.Entry<Element, ScoreNode> entry : scorePage.getAllEntries().entrySet()) {
+            Element candidate = entry.getKey();
+            if (!sameDate(candidate, date) || !samePerformanceScope(candidate, element)) {
+                continue;
+            }
+
+            ScoreNode candidateNode = entry.getValue();
+            if ((result == null)
+                    || (candidateNode.getY() < result.getY())
+                    || ((candidateNode.getY() == result.getY()) && (candidateNode.getX() < result.getX()))) {
+                result = candidateNode;
+            }
+        }
+
+        return result;
+    }
+
+    /**
+     * Finds a free score position near the reference node by searching clockwise around it.
+     * @param node the node to place
+     * @return a candidate score position or null if none was found
+     */
+    private Point findPlacementPoint(MpmTreeNode node) {
+        ScoreNode referenceNode = this.findReferenceScoreNode(node);
+        if (referenceNode == null) {
+            return null;
+        }
+
+        int imgW = this.parent.getScorePage().getImage().getWidth();
+        int imgH = this.parent.getScorePage().getImage().getHeight();
+        double step = Math.max(this.parent.getOverlayXWidth(), this.parent.getOverlayYWidth());
+        double radius = step;
+        double maxRadius = Math.hypot(imgW, imgH);
+        double clearance = Math.max(this.parent.getOverlayXWidth(), this.parent.getOverlayYWidth()) + 5.0;
+        double clearanceSq = clearance * clearance;
+        double[][] directions = {
+                {0.0, -1.0},
+                {1.0, -1.0},
+                {1.0, 0.0},
+                {1.0, 1.0},
+                {0.0, 1.0},
+                {-1.0, 1.0},
+                {-1.0, 0.0},
+                {-1.0, -1.0}
+        };
+
+        while (radius <= maxRadius) {
+            for (double[] direction : directions) {
+                double candidateX = referenceNode.getX() + (direction[0] * radius);
+                double candidateY = referenceNode.getY() + (direction[1] * radius);
+                if (!this.isInsideImage(candidateX, candidateY, imgW, imgH)) {
+                    continue;
+                }
+                if (this.isPlacementFree(candidateX, candidateY, clearanceSq)) {
+                    return new Point((int) Math.round(candidateX), (int) Math.round(candidateY));
+                }
+            }
+            radius += step;
+        }
+
+        return null;
+    }
+
+    /**
+     * Checks whether a candidate point keeps the symbol fully inside the current score image.
+     * @param x x coordinate
+     * @param y y coordinate
+     * @param imgW image width
+     * @param imgH image height
+     * @return true if the point is inside the drawable area
+     */
+    private boolean isInsideImage(double x, double y, int imgW, int imgH) {
+        int xMargin = this.parent.getOverlayXOffset();
+        int yMargin = this.parent.getOverlayYOffset();
+        return (x >= xMargin) && (y >= yMargin) && (x <= (imgW - xMargin)) && (y <= (imgH - yMargin));
+    }
+
+    /**
+     * Checks whether another score node is too close to the candidate point.
+     * @param x x coordinate
+     * @param y y coordinate
+     * @param clearanceSq minimum allowed squared distance
+     * @return true when the point can be used
+     */
+    private boolean isPlacementFree(double x, double y, double clearanceSq) {
+        KeyValue<mpmToolbox.supplementary.orthantNeighborhoodGraph.ONGNode, Double> nearest = this.parent.getScorePage().findNearestNeighborOf(x, y);
+        return (nearest == null) || (nearest.getValue() > clearanceSq);
+    }
+
+    private static boolean sameDate(Element element, double date) {
+        String candidateDateStr = Helper.getAttributeValue("date", element);
+        if (candidateDateStr.isEmpty()) {
+            return false;
+        }
+        return Double.compare(Double.parseDouble(candidateDateStr), date) == 0;
+    }
+
+    private static boolean samePerformanceScope(Element candidate, Element reference) {
+        Element candidateScope = getAncestor(candidate, "global", "part");
+        Element referenceScope = getAncestor(reference, "global", "part");
+        if (referenceScope == null) {
+            return candidateScope == null;
+        }
+
+        if ("global".equals(referenceScope.getLocalName())) {
+            return true;
+        }
+
+        if ((candidateScope == null) || !"part".equals(candidateScope.getLocalName())) {
+            return false;
+        }
+
+        String candidateNumber = candidateScope.getAttributeValue("number");
+        String referenceNumber = referenceScope.getAttributeValue("number");
+        return (candidateNumber != null) && candidateNumber.equals(referenceNumber);
+    }
+
+    private static Element getAncestor(Element element, String... localNames) {
+        if (element == null) {
+            return null;
+        }
+
+        for (nu.xom.Node parent = element.getParent(); parent != null; parent = parent.getParent()) {
+            if (!(parent instanceof Element)) {
+                return null;
+            }
+            Element candidate = (Element) parent;
+            for (String localName : localNames) {
+                if (localName.equals(candidate.getLocalName())) {
+                    return candidate;
+                }
+            }
+        }
+        return null;
+    }
+
+    private static String getXmlId(Element element) {
+        String id = element.getAttributeValue("id", "http://www.w3.org/XML/1998/namespace");
+        return (id == null) ? "" : id;
+    }
+
+    private static String normalizeReference(String reference) {
+        if (reference == null) {
+            return "";
+        }
+        return reference.startsWith("#") ? reference.substring(1) : reference;
     }
 }

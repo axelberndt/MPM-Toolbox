@@ -31,7 +31,10 @@ import javax.xml.parsers.ParserConfigurationException;
 import java.awt.*;
 import java.awt.event.InputEvent;
 import java.awt.event.KeyEvent;
+import java.awt.event.MouseAdapter;
+import java.awt.event.MouseEvent;
 import java.io.File;
+import java.util.ArrayList;
 import java.io.IOException;
 import java.net.URI;
 import java.net.URISyntaxException;
@@ -48,6 +51,7 @@ public class MpmToolbox {
 
     private MidiPlayer midiPlayerSyncPlayer = null;     // this is the midi player that the syncPlayer uses for playback
     private WebPanel welcomeMessage;
+    private WebPanel recentList;
     private WebMenu openRecent;
     private WebMenuItem close;
     private WebMenuItem save;
@@ -66,6 +70,14 @@ public class MpmToolbox {
         SwingUtilities.invokeLater(new Runnable() {
             public void run() {
                 MpmToolbox self = MpmToolbox.this;
+
+                // WebLookAndFeel.globalControlFont = new Font("Open Sans", Font.PLAIN, 20);
+                // WebLookAndFeel.globalTextFont    = new Font("Open Sans", Font.PLAIN, 20);
+                // WebLookAndFeel.globalMenuFont    = new Font("Open Sans", Font.PLAIN, 20);
+                // WebLookAndFeel.globalWindowFont    = new Font("Open Sans", Font.PLAIN, 20);
+                // WebLookAndFeel.globalMessageFont    = new Font("Open Sans", Font.PLAIN, 20);
+                // WebLookAndFeel.globalMenuSmallFont    = new Font("Open Sans", Font.PLAIN, 20);
+                // WebLookAndFeel.globalTooltipFont    = new Font("Open Sans", Font.PLAIN, 20);
 
                 WebLookAndFeel.install(WebDarkSkin.class);                                          // Install WebLaF as application L&F
 //                WebLookAndFeel.install(WebLightSkin.class);
@@ -276,6 +288,25 @@ public class MpmToolbox {
         settingsItem.addActionListener(actionEvent -> new MeasureDisplayDialog(this.getFrame(), this.getProjectPane()));
         edit.add(settingsItem);
 
+        // view menu
+        WebMenu view = new WebMenu("View");
+        view.setMnemonic('v');
+        WebMenuItem tabsTabbed = new WebMenuItem("Tabs in One Frame");
+        tabsTabbed.addActionListener(actionEvent -> {
+            if (this.getProjectPane() != null) this.getProjectPane().arrangeTabs(null);
+        });
+        view.add(tabsTabbed);
+        WebMenuItem tabsSideBySide = new WebMenuItem("Tabs Side by Side");
+        tabsSideBySide.addActionListener(actionEvent -> {
+            if (this.getProjectPane() != null) this.getProjectPane().arrangeTabs(javax.swing.SwingConstants.RIGHT);
+        });
+        view.add(tabsSideBySide);
+        WebMenuItem tabsAbove = new WebMenuItem("Tabs Above Each Other");
+        tabsAbove.addActionListener(actionEvent -> {
+            if (this.getProjectPane() != null) this.getProjectPane().arrangeTabs(javax.swing.SwingConstants.BOTTOM);
+        });
+        view.add(tabsAbove);
+
         // help menu
         WebMenu help = new WebMenu("Help");
         help.setMnemonic('h');
@@ -301,7 +332,7 @@ public class MpmToolbox {
         help.add(about);
 
         // put them all together
-        return (new WebMenuBar()).add(file, edit, help);
+        return (new WebMenuBar()).add(file, edit, view, help);
     }
 
     /**
@@ -314,6 +345,7 @@ public class MpmToolbox {
             item.addActionListener(actionEvent -> this.loadFile(recent));
             this.openRecent.add(item);
         }
+        this.updateRecentList();
     }
 
     /**
@@ -338,9 +370,74 @@ public class MpmToolbox {
         message.setPadding(0, 40, 0, 0);
         message.setFontSize(18);
         message.setForeground(Color.LIGHT_GRAY);
-        Tools.addComponentToGridBagLayout(welcomeMessage, layout, message, 1, 0, 1, 1, 1.0, 1.0, 0, 0, GridBagConstraints.NONE, GridBagConstraints.LINE_START);
+        this.recentList = new WebPanel();
+        this.recentList.setLayout(new BoxLayout(this.recentList, BoxLayout.Y_AXIS));
+        this.recentList.setOpaque(false);
+        this.recentList.setPadding(60, 0, 0, 0);
+        this.recentList.setAlignmentX(Component.LEFT_ALIGNMENT);
+        this.updateRecentList();
 
-        return welcomeMessage;
+        Tools.addComponentToGridBagLayout(welcomeMessage, layout,         message, 1, 0, 1, 1, 0.0, 0.0, 0, 0, GridBagConstraints.NONE, GridBagConstraints.LINE_START);
+                Tools.addComponentToGridBagLayout(welcomeMessage, layout, this.recentList, 0, 1, 2, 1, 0.0, 0.0, 0, 0, GridBagConstraints.NONE, GridBagConstraints.PAGE_START);
+
+                // wrapper keeps the content centered while the gap between message and recent list stays static
+                GridBagLayout wrapperLayout = new GridBagLayout();
+                WebPanel wrapper = new WebPanel(wrapperLayout);
+                Tools.addComponentToGridBagLayout(wrapper, wrapperLayout, welcomeMessage, 0, 0, 1, 1, 1.0, 1.0, 0, 0, GridBagConstraints.NONE, GridBagConstraints.CENTER);
+
+                return wrapper;
+    }
+
+    /**
+     * rebuild the list of recently opened projects in the welcome message
+     */
+    private void updateRecentList() {
+        if (this.recentList == null)
+            return;
+
+        this.recentList.removeAll();
+        if (!Settings.recentOpened.isEmpty()) {
+            WebLabel header = new WebLabel("Recently opened projects:");
+            header.setFontSize(18);
+            header.setForeground(Color.LIGHT_GRAY);
+            header.setPadding(8, 0, 7, 0);
+            header.setAlignmentX(Component.LEFT_ALIGNMENT);
+            this.recentList.add(header);
+
+            for (File recent : new ArrayList<>(Settings.recentOpened.getAll())) {
+                WebLabel item = new WebLabel(recent.getAbsolutePath());
+                item.setFontSize(16);
+                item.setForeground(Color.LIGHT_GRAY);
+                item.setPadding(3, 10, 3, 10);
+                item.setAlignmentX(Component.LEFT_ALIGNMENT);
+                item.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+                item.addMouseListener(new MouseAdapter() {
+                    @Override
+                    public void mouseEntered(MouseEvent e) {
+                        item.setForeground(Color.WHITE);
+                        item.setOpaque(true);
+                        item.setBackground(new Color(75, 75, 75));      // must be opaque, a translucent background on an opaque component causes painting artifacts
+                        item.repaint();
+                    }
+
+                    @Override
+                    public void mouseExited(MouseEvent e) {
+                        item.setForeground(Color.LIGHT_GRAY);
+                        item.setOpaque(false);
+                        item.repaint();
+                    }
+
+                    @Override
+                    public void mouseClicked(MouseEvent e) {
+                        if (SwingUtilities.isLeftMouseButton(e))
+                            MpmToolbox.this.loadFile(recent);
+                    }
+                });
+                this.recentList.add(item);
+            }
+        }
+        this.recentList.revalidate();
+        this.recentList.repaint();
     }
 
     /**
@@ -379,6 +476,53 @@ public class MpmToolbox {
      * @return success of opening the project
      */
     public boolean loadFile(File file) {
+        return this.runWithBusyDialog("Loading", "Loading Project", () -> this.loadFileImpl(file));
+    }
+
+    /**
+     * Run a (blocking) task while a modal "please wait" dialog is displayed. The dialog disappears when the task is done.
+     * The task runs on the event dispatch thread, after the dialog has been painted.
+     * @param message the text to display
+     * @param work the task
+     * @return the result of the task
+     */
+    private boolean runWithBusyDialog(String title, String message, java.util.function.BooleanSupplier work) {
+        if ((this.frame == null) || !SwingUtilities.isEventDispatchThread())
+            return work.getAsBoolean();
+
+        JDialog dialog = new JDialog(this.frame, title, Dialog.ModalityType.APPLICATION_MODAL);
+        dialog.setDefaultCloseOperation(WindowConstants.DO_NOTHING_ON_CLOSE);
+        dialog.setResizable(false);
+        WebLabel label = new WebLabel(message, WebLabel.CENTER);
+        label.setFontSize(16);
+        label.setPadding(45, 30, 50, 30);
+        dialog.add(label);
+        dialog.pack();
+        dialog.setLocationRelativeTo(this.frame);
+
+        final boolean[] result = {false};
+        final Throwable[] error = {null};
+        Timer starter = new Timer(100, e -> {       // the delay gives the dialog time to get painted before the EDT is blocked by the task
+            try {
+                result[0] = work.getAsBoolean();
+            } catch (Throwable t) {
+                error[0] = t;
+            } finally {
+                dialog.dispose();
+            }
+        });
+        starter.setRepeats(false);
+        starter.start();
+        dialog.setVisible(true);                    // blocks (modal) until the dialog is disposed
+
+        if (error[0] instanceof RuntimeException)
+            throw (RuntimeException) error[0];
+        if (error[0] instanceof Error)
+            throw (Error) error[0];
+        return result[0];
+    }
+
+    private boolean loadFileImpl(File file) {
         System.out.println("Loading file " + file.getAbsolutePath());
 
         int index = file.getName().lastIndexOf(".");
@@ -555,6 +699,7 @@ public class MpmToolbox {
 
         // open the new project
         this.projectPane = project;
+        this.projectPane.loadUserConfig();                          // restore the last view before the first rendering
         this.frame.remove(this.welcomeMessage);
         this.frame.add(this.projectPane);
         this.frame.setTitle(this.projectPane.getMsm().getTitle() + " - " + MpmToolbox.baseTitle);
@@ -615,9 +760,10 @@ public class MpmToolbox {
         if (this.projectPane == null)
             return false;
 
-        if (!this.projectPane.saveProject()) {
+        if (!this.runWithBusyDialog("Saving", "Saving Project", () -> this.projectPane.saveProject())) {
             return this.saveProjectAs();
         } else {
+            this.projectPane.saveUserConfig();
             Settings.recentOpened.add(this.projectPane.getFile());
             this.updateOpenRecent();
         }
@@ -646,7 +792,9 @@ public class MpmToolbox {
             if (!filename.endsWith(".mpr"))                                 // make sure that the filename ends with .mpr
                 filename += ".mpr";
 
-            if (this.projectPane.saveProjectAs(new File(filename))) {        // if save procedure succeeded
+            final File target = new File(filename);
+            if (this.runWithBusyDialog("Saving", "Saving Project As", () -> this.projectPane.saveProjectAs(target))) {        // if save procedure succeeded
+                this.projectPane.saveUserConfig();
                 Settings.recentOpened.add(this.projectPane.getFile());
                 this.updateOpenRecent();
                 return true;
