@@ -25,6 +25,8 @@ import mpmToolbox.gui.mpmTree.MpmTree;
 import mpmToolbox.gui.mpmTree.MpmTreeNode;
 import mpmToolbox.gui.msmTree.MsmTree;
 import mpmToolbox.gui.msmTree.MsmTreeNode;
+import mpmToolbox.gui.svgTree.SvgDockableFrame;
+import mpmToolbox.projectData.SvgData;
 import mpmToolbox.projectData.score.Score;
 import mpmToolbox.gui.score.ScoreDisplayPanel;
 import mpmToolbox.gui.score.ScoreDocumentData;
@@ -44,6 +46,7 @@ import nu.xom.Serializer;
 import org.xml.sax.SAXException;
 
 import javax.sound.midi.MidiUnavailableException;
+import javax.swing.JOptionPane;
 import javax.xml.parsers.ParserConfigurationException;
 import java.io.File;
 import java.io.FileOutputStream;
@@ -63,6 +66,7 @@ public class ProjectPane extends WebDockablePane {
 
     private final MsmTree msmTree;
     private final MpmDockableFrame mpmDockableFrame;
+    private final SvgDockableFrame svgDockableFrame;
     private final WebDockableFrame playerFrame = new WebDockableFrame("playerFrame", "Sync Player");
     private SyncPlayer syncPlayer = null;
     private ScoreDocumentData scoreFrame = null;
@@ -80,6 +84,7 @@ public class ProjectPane extends WebDockablePane {
         this.data = new ProjectData(msm);
         this.msmTree = new MsmTree(this);
         this.mpmDockableFrame = new MpmDockableFrame(this);
+        this.svgDockableFrame = new SvgDockableFrame(this);
         this.makeGUI();
     }
 
@@ -94,6 +99,7 @@ public class ProjectPane extends WebDockablePane {
         this.data = new ProjectData(midi.exportMsm());
         this.msmTree = new MsmTree(this);
         this.mpmDockableFrame = new MpmDockableFrame(this);
+        this.svgDockableFrame = new SvgDockableFrame(this);
         this.makeGUI();
     }
 
@@ -110,6 +116,7 @@ public class ProjectPane extends WebDockablePane {
         this.data = new ProjectData(mei);
         this.msmTree = new MsmTree(this);
         this.mpmDockableFrame = new MpmDockableFrame(this);
+        this.svgDockableFrame = new SvgDockableFrame(this);
         this.makeGUI();
     }
 
@@ -156,6 +163,7 @@ public class ProjectPane extends WebDockablePane {
         }
         this.msmTree = new MsmTree(this);
         this.mpmDockableFrame = new MpmDockableFrame(this);
+        this.svgDockableFrame = new SvgDockableFrame(this);
         this.makeGUI();
     }
 
@@ -179,6 +187,7 @@ public class ProjectPane extends WebDockablePane {
 
         this.addFrame(this.msmTree.getDockableFrame());                     // add the MSM tree to the UI
         this.addFrame(this.mpmDockableFrame);                               // the MPM tree is displayed in a dockable pane
+        this.addFrame(this.svgDockableFrame);                               // the SVG tree is displayed in a dockable pane
 
         // fill the content pane in the center
 //        this.tabs.openDocument(new DocumentData<>("TestTab", "Test Tab", new WebButton("Test")));
@@ -456,8 +465,14 @@ public class ProjectPane extends WebDockablePane {
         if (this.getScore().isEmpty())
             return;
 
+        ScorePage page = this.getScore().getPage(index);
+        if (page != null) {
+            this.removeSvg(page.getSvg());
+        }
+
         this.data.removeScorePage(index);                       // delete the page from the project data structure
         this.scoreFrame.removeScorePage(index);
+        this.svgDockableFrame.refreshForCurrentPage();
     }
 
     /**
@@ -527,11 +542,75 @@ public class ProjectPane extends WebDockablePane {
     }
 
     /**
+     * access the SVG dockable frame
+     * @return
+     */
+    public SvgDockableFrame getSvgDockableFrame() {
+        return this.svgDockableFrame;
+    }
+
+    /**
+     * Add an SVG overlay to the project.
+     * @param svg
+     */
+    public void addSvg(SvgData svg) {
+        ScorePage scorePage = this.getCurrentScorePage();
+        if (scorePage == null) {
+            if (this.data.addSvg(svg)) {
+                this.svgDockableFrame.refreshForCurrentPage();
+                this.repaintScoreDisplay();
+            }
+            return;
+        }
+        if (this.data.addSvg(svg, scorePage)) {
+            this.svgDockableFrame.showSvgsForPage(scorePage, svg);
+            this.repaintScoreDisplay();
+        }
+    }
+
+    /**
+     * Remove an SVG overlay from the project.
+     * @param index
+     */
+    public void removeSvg(int index) {
+        this.data.removeSvg(index);
+        this.svgDockableFrame.refreshForCurrentPage();
+        this.repaintScoreDisplay();
+    }
+
+    /**
+     * Remove a specific SVG overlay from the project.
+     * @param svg the SVG to remove
+     */
+    public void removeSvg(SvgData svg) {
+        this.data.removeSvg(svg);
+        this.svgDockableFrame.refreshForCurrentPage();
+        this.repaintScoreDisplay();
+    }
+
+    /**
+     * Get the score page currently shown in the score display, or the first page if none is shown.
+     * @return current score page or null
+     */
+    public ScorePage getCurrentScorePage() {
+        if ((this.scoreFrame != null) && (this.scoreFrame.getScoreDisplay() != null)) {
+            return this.scoreFrame.getScoreDisplay().getScorePage();
+        }
+        return this.getScore().isEmpty() ? null : this.getScore().getPage(0);
+    }
+
+    /**
      * Save the project under its already defined filename. If it is not defined (in this.xml) it returns false.
      * @return
      */
     public boolean saveProject() {
-        return this.data.saveProject();
+        try {
+            return this.data.saveProject();
+        } catch (java.io.UncheckedIOException ex) {
+            JOptionPane.showMessageDialog(this, ex.getMessage() + "\n" + ex.getCause().getMessage(),
+                    "Save Error", JOptionPane.ERROR_MESSAGE);
+            return false;
+        }
     }
 
     /**
@@ -541,7 +620,13 @@ public class ProjectPane extends WebDockablePane {
      * @return
      */
     public boolean saveProjectAs(File file) {
-        return this.data.saveProjectAs(file);
+        try {
+            return this.data.saveProjectAs(file);
+        } catch (java.io.UncheckedIOException ex) {
+            JOptionPane.showMessageDialog(this, ex.getMessage() + "\n" + ex.getCause().getMessage(),
+                    "Save Error", JOptionPane.ERROR_MESSAGE);
+            return false;
+        }
     }
     /**
      * the user config file that belongs to the given project file, i.e. "[project].mpr.user"

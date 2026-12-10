@@ -19,9 +19,13 @@ import mpmToolbox.gui.msmEditingTools.MsmEditingTools;
 import mpmToolbox.gui.msmTree.MsmTree;
 import mpmToolbox.gui.msmTree.MsmTreeNode;
 import mpmToolbox.gui.score.interaction.*;
+import mpmToolbox.gui.svgTree.SvgDockableFrame;
+import mpmToolbox.gui.svgTree.SvgTree;
+import mpmToolbox.projectData.SvgData;
 import mpmToolbox.projectData.score.Score;
 import mpmToolbox.projectData.score.ScoreNode;
 import mpmToolbox.projectData.score.ScorePage;
+import mpmToolbox.supplementary.Tools;
 import mpmToolbox.supplementary.orthantNeighborhoodGraph.ONGNode;
 import nu.xom.Element;
 import nu.xom.Node;
@@ -29,9 +33,12 @@ import nu.xom.Node;
 import javax.swing.SwingUtilities;
 import java.awt.*;
 import java.awt.event.*;
+import java.awt.geom.GeneralPath;
 import java.awt.geom.Point2D;
 import java.util.ArrayList;
 import java.util.Map;
+
+import static mpmToolbox.gui.Settings.scoreBackgroundColor;
 
 /**
  * This class displays the score pages and defines interaction with them.
@@ -165,11 +172,38 @@ public class ScoreDisplayPanel extends WebPanel implements MouseWheelListener, M
     }
 
     /**
-     * Indicates whether overlay rendering should be hidden.
+     * Indicates whether the score should be hidden.
+     * @return true when score is hidden
+     */
+    public boolean isScoreHidden() {
+        return this.scoreDocumentData.hideScore;
+    }
+
+    /**
+     * Indicates whether all overlay renderings should be hidden.
      * @return true when overlays are hidden
      */
     public boolean isOverlayHidden() {
         return this.scoreDocumentData.hideOverlay;
+    }
+    /**
+     * Indicates whether notes overlay rendering should be hidden.
+     * @return true when overlays are hidden
+     */
+    public boolean isNotesOverlayHidden() {
+        return this.scoreDocumentData.hideOverlayNotes;
+    }
+    /**
+     * Indicates whether performance overlay rendering should be hidden.
+     * @return true when overlays are hidden
+     */
+    public boolean isPerformanceOverlayHidden() { return this.scoreDocumentData.hideOverlayPerformance; }
+    /**
+     * Indicates whether SVG overlay rendering should be hidden.
+     * @return true when overlays are hidden
+     */
+    public boolean isSVGOverlayHidden() {
+        return this.scoreDocumentData.hideOverlaySVG;
     }
 
     /**
@@ -230,18 +264,27 @@ public class ScoreDisplayPanel extends WebPanel implements MouseWheelListener, M
         {
             int imgW = this.scorePage.getImage().getWidth(this);
             int imgH = this.scorePage.getImage().getHeight(this);
-            g2.setColor(new Color(210, 210, 210));
+            g2.setColor(scoreBackgroundColor);
             g2.fillRect(0, 0, imgW, imgH);
         }
 
-        if (!this.scoreDocumentData.hideScore)
+        // draw score
+        if (!this.isScoreHidden()) {
             g2.drawImage(this.scorePage.getImage(), 0, 0, this);    // draw image
-
-        if (this.interactionModeManager != null) {
-            MpmTreeNode selectedMpmNode = this.getScoreDocumentData().getSelectedMpmNode();
-            this.interactionModeManager.draw(g2, selectedMpmNode);
         }
 
+        // draw SVG overlays
+        this.drawSVG(g2);
+
+        // draw score nodes
+        this.drawScoreNodes(g2);
+
+        // draw interaction feedback
+        if (this.interactionModeManager != null) {
+            this.interactionModeManager.draw(g2);
+        }
+
+        // draw playback
         this.drawPlaybackDateLine(g2);
     }
 
@@ -255,12 +298,147 @@ public class ScoreDisplayPanel extends WebPanel implements MouseWheelListener, M
     }
 
     /**
+     * Draw SVG on top of the Score image
+     * @param g2 the graphics context in image coordinates
+     */
+    private void drawSVG(Graphics2D g2) {
+        if (!this.isSVGOverlayHidden()) {
+            SvgData currentSvg = this.scorePage.getSvg();
+            if (currentSvg != null) {
+                int imgW = this.scorePage.getImage().getWidth(this);
+                int imgH = this.scorePage.getImage().getHeight(this);
+                if (imgW > 0 && imgH > 0) {
+                    Composite originalComposite = g2.getComposite();
+                    currentSvg.render(g2, imgW, imgH);
+                    g2.setComposite(originalComposite);
+
+                    if (currentSvg.getHighlightedElement() != null) {
+                        currentSvg.renderHighlight(g2, currentSvg.getHighlightedElement());
+                    }
+                    if (currentSvg.getHoveredElement() != null) {
+                        currentSvg.renderHighlight(g2, currentSvg.getHoveredElement());
+                    }
+                }
+            }
+        }
+    }
+
+    /**
+     * Draw Score nodes on top of the Score image and the SVG annotations
+     * @param g2 the graphics context in image coordinates
+     */
+    private void drawScoreNodes(Graphics2D g2) {
+        ScorePage scorePage = this.getScorePage();
+        if (scorePage == null) {
+            return;
+        }
+
+        ArrayList<Element> selectedMsmNotes = this.interactionModeManager.getNoteMultiselect().getSelectedMsmNotes();
+
+        g2.setStroke(new BasicStroke(this.getOverlayYWidth() / 3.0f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+        g2.setFont(this.getPerformanceSymbolFont());
+
+        for (Map.Entry<Element, ScoreNode> overlayElement : scorePage.getAllEntries().entrySet()) {
+            Element element = overlayElement.getKey();
+            if (this.interactionModeManager.getCurrentMode().shouldSkipOverlayElement(element)) {
+                continue;
+            }
+
+            ScoreNode scoreNode = overlayElement.getValue();
+
+            if (!this.isNotesOverlayHidden() && "note".equals(element.getLocalName())) {
+                if (this.interactionModeManager.getNoteMultiselect().containsReference(selectedMsmNotes, element)) {
+                    g2.setColor(Settings.scoreNoteColorHighlighted);
+                } else {
+                    g2.setColor(Settings.scoreNoteColor);
+                }
+                g2.fillOval(((int) scoreNode.getX()) - this.getOverlayXOffset(), ((int) scoreNode.getY()) - this.getOverlayYOffset(), this.getOverlayXWidth(), this.getOverlayYWidth());
+            } else if (!this.isPerformanceOverlayHidden()) {
+                MpmTreeNode selectedMpmNode = this.getScoreDocumentData().getSelectedMpmNode();
+                if ((selectedMpmNode != null) && (element == selectedMpmNode.getUserObject())) {
+                    g2.setColor(Settings.scorePerformanceColorHighlighted);
+                } else if (samePerformance(element, selectedMpmNode)) {
+                    g2.setColor(Settings.scorePerformanceColor);
+                } else {
+                    g2.setColor(Settings.scorePerformanceColorFaded);
+                }
+
+                if ("style".equals(element.getLocalName())) {
+                    GeneralPath diamond = Tools.generateDiamondShape(scoreNode.getX(), scoreNode.getY(), this.getOverlayXWidth(), this.getOverlayXWidth());
+                    g2.fill(diamond);
+                    if (isGlobal(element)) {
+                        float outlineWidth = this.getOverlayYWidth() / 5.0f;
+                        BasicStroke outlineStroke = new BasicStroke(outlineWidth, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND);
+                        g2.setStroke(outlineStroke);
+                        g2.setColor(g2.getColor().brighter());
+                        g2.draw(diamond);
+                    }
+                } else {
+                    int xUpperLeft = (int) scoreNode.getX() - this.getOverlayXOffset();
+                    int yUpperLeft = (int) scoreNode.getY() - this.getOverlayXOffset();
+                    g2.fillRect(xUpperLeft, yUpperLeft, this.getOverlayXWidth(), this.getOverlayXWidth());
+
+                    if (isGlobal(element)) {
+                        float outlineWidth = this.getOverlayYWidth() / 5.0f;
+                        BasicStroke outlineStroke = new BasicStroke(outlineWidth, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND);
+                        g2.setStroke(outlineStroke);
+                        g2.setColor(g2.getColor().brighter());
+                        g2.drawRect(((int) scoreNode.getX()) - this.getOverlayXOffset(), ((int) scoreNode.getY()) - this.getOverlayXOffset(), this.getOverlayXWidth(), this.getOverlayXWidth());
+                    }
+
+                    String performanceSymbol = null;
+                    switch (element.getLocalName()) {
+                        case "accentuationPattern":
+                            performanceSymbol = "M";
+                            break;
+                        case "articulation":
+                            performanceSymbol = "A";
+                            break;
+                        case "asynchrony":
+                            performanceSymbol = "\u21C4";
+                            break;
+                        case "dynamics":
+                            performanceSymbol = "D";
+                            break;
+                        case "ornament":
+                            performanceSymbol = "O";
+                            break;
+                        case "rubato":
+                            performanceSymbol = "R";
+                            break;
+                        case "tempo":
+                            performanceSymbol = "T";
+                            break;
+                        default:
+                            break;
+                    }
+                    if (performanceSymbol != null) {
+                        FontMetrics metrics = g2.getFontMetrics(this.getPerformanceSymbolFont());
+                        g2.setColor(g2.getColor().darker().darker());
+                        int xFont = xUpperLeft + (this.getOverlayXWidth() - metrics.stringWidth(performanceSymbol)) / 2;
+                        int yFont = yUpperLeft + ((this.getOverlayXWidth() - metrics.getHeight()) / 2) + metrics.getAscent();
+                        g2.drawString(performanceSymbol, xFont, yFont);
+                    }
+                }
+            }
+
+            if (Settings.debug) {
+                for (ONGNode neighbor : scoreNode.neighbors) {
+                    if (neighbor != null) {
+                        g2.drawLine((int) scoreNode.getX(), (int) scoreNode.getY(), (int) neighbor.getX(), (int) neighbor.getY());
+                    }
+                }
+            }
+        }
+    }
+
+    /**
      * Draw a vertical line at the current playback date while a performance is playing.
      * The line is drawn at the nearest score date on the currently visible page.
      * @param g2 the graphics context in image coordinates
      */
     private void drawPlaybackDateLine(Graphics2D g2) {
-        if (this.scoreDocumentData.hideOverlay) {
+        if (this.isOverlayHidden()) {
             return;
         }
 
@@ -454,6 +632,9 @@ public class ScoreDisplayPanel extends WebPanel implements MouseWheelListener, M
 
         this.pageIndex++;
         this.scorePage = score.getPage(this.pageIndex);
+        if (this.scoreDocumentData.getProjectPane().getSvgDockableFrame() != null) {
+            this.scoreDocumentData.getProjectPane().getSvgDockableFrame().showSvgsForPage(this.scorePage);
+        }
 
         this.repaint();
     }
@@ -467,6 +648,9 @@ public class ScoreDisplayPanel extends WebPanel implements MouseWheelListener, M
 
         this.pageIndex--;
         this.scorePage = this.scoreDocumentData.projectPane.getScore().getPage(this.pageIndex);
+        if (this.scoreDocumentData.getProjectPane().getSvgDockableFrame() != null) {
+            this.scoreDocumentData.getProjectPane().getSvgDockableFrame().showSvgsForPage(this.scorePage);
+        }
 
         this.repaint();
     }
@@ -483,6 +667,9 @@ public class ScoreDisplayPanel extends WebPanel implements MouseWheelListener, M
 
         this.pageIndex = index;
         this.scorePage = score.getPage(this.pageIndex);
+        if (this.scoreDocumentData.getProjectPane().getSvgDockableFrame() != null) {
+            this.scoreDocumentData.getProjectPane().getSvgDockableFrame().showSvgsForPage(this.scorePage);
+        }
 
         this.repaint();
     }
@@ -526,10 +713,7 @@ public class ScoreDisplayPanel extends WebPanel implements MouseWheelListener, M
 
         // it was a click into the score (mouseClicked() also fires) and the user might have selected something
         Element selectedElement = this.getOverlayElementAt(mouseEvent);         // get the overlay element that the mouse click selects
-        if (selectedElement == null) {                                          // click was over nothing
-            this.scoreDocumentData.projectPane.getMsmTree().clearSelection();
-            this.scoreDocumentData.projectPane.getMpmTree().clearSelection();
-            this.repaint();
+        if (selectedElement == null) {
             return;
         }
 
@@ -572,6 +756,138 @@ public class ScoreDisplayPanel extends WebPanel implements MouseWheelListener, M
                         break;
                 }
             }
+        }
+    }
+
+    /**
+     * Picks SVG Element at mouseEvent and selects in SvgTree
+     * @param mouseEvent Position to pick Element
+     * @return The picked SVG Element, or null if none was found
+     */
+    public Element handleSvgSelection(MouseEvent mouseEvent) {
+        SvgData svgData = getScorePage().getSvg();
+        if (svgData == null) {
+            return null;
+        }
+
+        Point mousePoint = mouse2PixelPosition(mouseEvent);
+        int imgW = getScorePage().getImage().getWidth(this);
+        int imgH = getScorePage().getImage().getHeight(this);
+        if ((imgW <= 0) || (imgH <= 0)) {
+            return null;
+        }
+
+        SvgDockableFrame svgFrame = getScoreDocumentData().getProjectPane().getSvgDockableFrame();
+        if (svgFrame == null) {
+            return null;
+        }
+
+        Element picked = svgData.pickElementAt(mousePoint.x, mousePoint.y, imgW, imgH);
+        if (picked != null) {
+            svgData.setHighlightedElement(picked);
+            svgData.setHoveredElement(picked);
+
+            SvgTree svgTree = svgFrame.getSvgTree();
+            if (svgTree != null) {
+                svgTree.selectNodeForElement(picked);
+            }
+            repaint();
+            return picked;
+        }
+
+        if(svgData.getHoveredElement() != null || svgData.getHighlightedElement() != null) {
+            repaint();
+        }
+
+        svgData.setHighlightedElement(null);
+        svgData.setHoveredElement(null);
+
+        return null;
+    }
+
+    /**
+     * Checks if the SVG element selection has changed via SvgData.highlightedElement.
+     * This allows the mode to detect when user selects a <g> element in the SVG tree
+     * without requiring SvgTree to access the InteractionModeManager.
+     * Called periodically (e.g., in mouseMoved) to detect changes.
+     */
+    public void updateSelectedSvgElement() {
+        SvgDockableFrame svgFrame = getScoreDocumentData().getProjectPane().getSvgDockableFrame();
+        if (svgFrame == null) {
+            return;
+        }
+
+        SvgTree svgTree = svgFrame.getSvgTree();
+        if (svgTree == null || svgTree.getSvgData() == null) {
+            return;
+        }
+
+        Element highlighted = svgTree.getSvgData().getHighlightedElement();
+
+        // Update selected element if it's a <g> group
+        /*if (highlighted != null && "g".equals(highlighted.getLocalName())) {
+            this.selectedSvgElement = highlighted;
+        } else {
+            this.selectedSvgElement = null;
+        }*/
+    }
+
+    /**
+     * Updates the hovered SVG element based on the mouse position.
+     * If the mouse is over an overlay element, clears the hovered SVG element.
+     * @param mouseEvent The mouse event containing the current mouse position.
+     */
+    public void updateHoveredSvgElement(MouseEvent mouseEvent) {
+        SvgData svgData = getScorePage().getSvg();
+        if (svgData == null) {
+            clearHoveredSvgElements();
+            return;
+        }
+        if (getOverlayElementAt(mouseEvent) != null) {
+            clearHoveredSvgElements();
+            return;
+        }
+
+        Point mousePoint = mouse2PixelPosition(mouseEvent);
+        int imgW = getScorePage().getImage().getWidth(this);
+        int imgH = getScorePage().getImage().getHeight(this);
+        if ((imgW <= 0) || (imgH <= 0)) {
+            clearHoveredSvgElements();
+            return;
+        }
+
+        Element picked = svgData.pickElementAt(mousePoint.x, mousePoint.y, imgW, imgH);
+        if (picked != null) {
+            this.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+            svgData.setHoveredElement(picked);
+        } else {
+            svgData.setHoveredElement(null);
+        }
+    }
+
+    /**
+     * Clears the selected SVG element state.
+     */
+    public void clearSvgSelection() {
+        SvgDockableFrame svgFrame = getScoreDocumentData().getProjectPane().getSvgDockableFrame();
+        if (svgFrame != null) {
+            SvgTree svgTree = svgFrame.getSvgTree();
+            if (svgTree != null) {
+                svgTree.clearSelection();
+            }
+        }
+
+        clearHoveredSvgElements();
+        this.repaint();
+    }
+
+    /**
+     * Clears the hovered SVG element state.
+     */
+    public void clearHoveredSvgElements() {
+        SvgData svgData = this.getScorePage().getSvg();
+        if (svgData != null) {
+            svgData.setHoveredElement(null);
         }
     }
 

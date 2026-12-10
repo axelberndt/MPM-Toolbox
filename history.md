@@ -1,6 +1,10 @@
 ### Version History
 
 
+#### v0.1.51
+- Added SVG overlays, selection and title editing
+
+
 #### v0.1.50
 - Added performance and audio analytics
 

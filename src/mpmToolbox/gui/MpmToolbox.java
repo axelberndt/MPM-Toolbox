@@ -16,6 +16,7 @@ import meico.mpm.Mpm;
 import meico.msm.Msm;
 import meico.xml.XmlBase;
 import mpmToolbox.Main;
+import mpmToolbox.projectData.SvgData;
 import mpmToolbox.projectData.audio.Audio;
 import mpmToolbox.supplementary.Tools;
 import nu.xom.ParsingException;
@@ -284,28 +285,52 @@ public class MpmToolbox {
         });
         edit.add(this.playStop);
 
-        WebMenuItem settingsItem = new WebMenuItem("Measure Display Option", 'm');
-        settingsItem.addActionListener(actionEvent -> new MeasureDisplayDialog(this.getFrame(), this.getProjectPane()));
-        edit.add(settingsItem);
-
         // view menu
         WebMenu view = new WebMenu("View");
         view.setMnemonic('v');
+
+        WebMenu tabs = new WebMenu("Tabs");
         WebMenuItem tabsTabbed = new WebMenuItem("Tabs in One Frame");
         tabsTabbed.addActionListener(actionEvent -> {
             if (this.getProjectPane() != null) this.getProjectPane().arrangeTabs(null);
         });
-        view.add(tabsTabbed);
+        tabs.add(tabsTabbed);
         WebMenuItem tabsSideBySide = new WebMenuItem("Tabs Side by Side");
         tabsSideBySide.addActionListener(actionEvent -> {
             if (this.getProjectPane() != null) this.getProjectPane().arrangeTabs(javax.swing.SwingConstants.RIGHT);
         });
-        view.add(tabsSideBySide);
+        tabs.add(tabsSideBySide);
         WebMenuItem tabsAbove = new WebMenuItem("Tabs Above Each Other");
         tabsAbove.addActionListener(actionEvent -> {
             if (this.getProjectPane() != null) this.getProjectPane().arrangeTabs(javax.swing.SwingConstants.BOTTOM);
         });
-        view.add(tabsAbove);
+        tabs.add(tabsAbove);
+        view.add(tabs);
+
+        WebMenuItem measureDisplay = new WebMenuItem("Measure Display", 'm');
+        measureDisplay.addActionListener(actionEvent -> new MeasureDisplayDialog(this.getFrame(), this.getProjectPane()));
+        view.add(measureDisplay);
+
+        // the SVG and Annotation submenus are rebuilt each time they are opened, as they depend on the current project state
+        WebMenu svgMenu = new WebMenu("SVG");
+        svgMenu.addMenuListener(new javax.swing.event.MenuListener() {
+            @Override
+            public void menuSelected(javax.swing.event.MenuEvent e) {
+                svgMenu.removeAll();
+                mpmToolbox.gui.svgTree.SvgTree svgTree = (getProjectPane() == null) ? null : getProjectPane().getSvgDockableFrame().getSvgTree();
+                if (svgTree != null)
+                    for (WebMenuItem item : svgTree.createSvgMenuItems())
+                        svgMenu.add(item);
+                if (svgTree == null)
+                    svgMenu.add(disabledItem());
+            }
+            @Override
+            public void menuDeselected(javax.swing.event.MenuEvent e) {}
+            @Override
+            public void menuCanceled(javax.swing.event.MenuEvent e) {}
+        });
+        svgMenu.add(new WebMenuItem("pick Color"));     // placeholder so the menu is non-empty until first opened
+        view.add(svgMenu);
 
         // help menu
         WebMenu help = new WebMenu("Help");
@@ -333,6 +358,12 @@ public class MpmToolbox {
 
         // put them all together
         return (new WebMenuBar()).add(file, edit, view, help);
+    }
+
+    private static WebMenuItem disabledItem() {
+        WebMenuItem item = new WebMenuItem("(no project loaded)");
+        item.setEnabled(false);
+        return item;
     }
 
     /**
@@ -460,6 +491,7 @@ public class MpmToolbox {
         fileChooser.addChoosableFileFilter(new FileNameExtensionFilter("Audio files", "wav", "mp3"));
         fileChooser.addChoosableFileFilter(new FileNameExtensionFilter("Annotations", "csv"));
         fileChooser.addChoosableFileFilter(new FileNameExtensionFilter("Images", "pdf", "jpg", "jpeg", "png", "gif", "bmp"));
+        fileChooser.addChoosableFileFilter(new FileNameExtensionFilter("SVG", "svg"));
         fileChooser.addChoosableFileFilter(new FileNameExtensionFilter("Soundfonts", "dls", "sf2"));
 
         if (this.projectPane != null)
@@ -632,6 +664,17 @@ public class MpmToolbox {
                         this.projectPane.addScorePdf(file);
                     }
                     break;
+                case ".svg":
+                    if (this.projectPane == null)
+                        System.err.println("No project loaded to add the SVG.");
+                    else {
+                        try {
+                            this.projectPane.addSvg(new SvgData(file));
+                        } catch (nu.xom.ParsingException ex) {
+                            ex.printStackTrace();
+                        }
+                    }
+                    break;
                 case ".dls":
                 case ".sf2":
                     Settings.setSoundbank(file);
@@ -760,14 +803,16 @@ public class MpmToolbox {
         if (this.projectPane == null)
             return false;
 
-        if (!this.runWithBusyDialog("Saving", "Saving Project", () -> this.projectPane.saveProject())) {
+        if (this.projectPane.getFile() == null) {
             return this.saveProjectAs();
-        } else {
+        }
+        if (this.runWithBusyDialog("Saving", "Saving Project", () -> this.projectPane.saveProject())) {
             this.projectPane.saveUserConfig();
             Settings.recentOpened.add(this.projectPane.getFile());
             this.updateOpenRecent();
+            return true;
         }
-        return true;
+        return false;
     }
 
     /**
