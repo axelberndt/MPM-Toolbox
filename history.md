@@ -1,6 +1,10 @@
 ### Version History
 
 
+#### v0.1.46
+- Added ornament definitions and note-matrix editing
+
+
 #### v0.1.45
 - Meico update to v0.11.17.
 
