@@ -18,6 +18,7 @@ import mpmToolbox.projectData.audio.Audio;
 import mpmToolbox.projectData.ProjectData;
 import mpmToolbox.gui.audio.MeasurementData;
 import mpmToolbox.gui.audio.AudioDocumentData;
+import mpmToolbox.gui.analytics.AnalyticsDocumentData;
 import mpmToolbox.gui.audio.utilities.CsvImportDialog;
 import mpmToolbox.gui.mpmTree.MpmDockableFrame;
 import mpmToolbox.gui.mpmTree.MpmTree;
@@ -66,6 +67,7 @@ public class ProjectPane extends WebDockablePane {
     private SyncPlayer syncPlayer = null;
     private ScoreDocumentData scoreFrame = null;
     private AudioDocumentData audioFrame = null;
+    private AnalyticsDocumentData analyticsFrame = null;
 
     /**
      * constructor
@@ -191,24 +193,29 @@ public class ProjectPane extends WebDockablePane {
         this.tabs.setDragBetweenPanesEnabled(true);         // and moved between frames
         this.tabs.openDocument(this.makeScoreFrame());
         this.tabs.openDocument(this.makeAudioFrame());
+        this.tabs.openDocument(this.makeAnalyticsFrame());
         this.tabs.setSelected(this.scoreFrame);
 
         this.setContent(this.tabs);     // this will fill the free space of the docking pane that is not occupied by a WebDockableFrame, this can be anything JComponent-based
     }
 
     /**
-     * Arrange the Score and Audio tabs.
+     * Arrange the Score, Audio and Analytics tabs.
      * @param direction null for all tabs in one frame, SwingConstants.RIGHT for side by side, SwingConstants.BOTTOM for above each other
      */
     public void arrangeTabs(Integer direction) {
         this.tabs.setStructureRoot(null);                   // new empty root pane
         this.tabs.openDocument(this.scoreFrame);
         this.tabs.openDocument(this.audioFrame);
+        this.tabs.openDocument(this.analyticsFrame);
         if (direction != null) {
-            this.tabs.split(this.audioFrame, direction);
+            this.tabs.split(this.analyticsFrame, direction);
+            // splitting in the opposite direction creates a nested split; the same direction would just move the tab into the neighbouring frame
+            this.tabs.split(this.scoreFrame, (direction == SwingConstants.RIGHT) ? SwingConstants.LEFT : SwingConstants.TOP);
         }
         this.tabs.setSelected(this.scoreFrame);
         this.tabs.setSelected(this.audioFrame);
+        this.tabs.setSelected(this.analyticsFrame);
         this.tabs.revalidate();
         this.tabs.repaint();
         javax.swing.SwingUtilities.invokeLater(() -> this.centerDividers(this.tabs));
@@ -283,11 +290,28 @@ public class ProjectPane extends WebDockablePane {
     }
 
     /**
+     * this method sets up the analytics dock frame
+     * @return
+     */
+    private AnalyticsDocumentData makeAnalyticsFrame() {
+        this.analyticsFrame = new AnalyticsDocumentData(this);
+        return this.analyticsFrame;
+    }
+
+    /**
      * provides access to the audio analysis frame
      * @return
      */
     public AudioDocumentData getAudioFrame() {
         return this.audioFrame;
+    }
+
+    /**
+     * provides access to the analytics frame
+     * @return
+     */
+    public AnalyticsDocumentData getAnalyticsFrame() {
+        return this.analyticsFrame;
     }
 
     /**
@@ -331,6 +355,8 @@ public class ProjectPane extends WebDockablePane {
         this.mpmDockableFrame.setMpm(mpm);
 
         this.syncPlayer.updatePerformanceList();
+        if (this.analyticsFrame != null)
+            this.analyticsFrame.updatePerformanceList();
     }
 
     /**
@@ -341,6 +367,9 @@ public class ProjectPane extends WebDockablePane {
             return;
         this.mpmDockableFrame.removeMpm();
         this.data.removeMpm();
+        this.syncPlayer.updatePerformanceList();
+        if (this.analyticsFrame != null)
+            this.analyticsFrame.updatePerformanceList();
         this.repaintScoreDisplay();
     }
 
@@ -447,6 +476,8 @@ public class ProjectPane extends WebDockablePane {
     public boolean addAudio(Audio audio) {
         if (this.data.addAudio(audio)) {
             this.syncPlayer.addAudio(audio);
+            if (this.analyticsFrame != null)
+                this.analyticsFrame.updateAudioList();
             // switch to the Audio tab
             this.tabs.setSelected(this.audioFrame);
             // select the newly added audio in the SyncPlayer (last entry)
@@ -464,6 +495,8 @@ public class ProjectPane extends WebDockablePane {
         Audio audio = this.getAudio().get(index);
         this.syncPlayer.removeAudio(audio);
         this.data.removeAudio(index);
+        if (this.analyticsFrame != null)
+            this.analyticsFrame.updateAudioList();
     }
 
     /**
@@ -563,6 +596,14 @@ public class ProjectPane extends WebDockablePane {
                         root.appendChild(e);
                     }
                 }
+                if (this.analyticsFrame != null) {
+                    String s = this.analyticsFrame.getSplitState();
+                    if (s != null) {
+                        Element e = new Element("analyticsSplit");
+                        e.addAttribute(new Attribute("fractions", s));
+                        root.appendChild(e);
+                    }
+                }
                 ScoreDisplayPanel sd = (this.scoreFrame == null) ? null : this.scoreFrame.getScoreDisplay();
                 if ((sd != null) && (sd.getPanZoomHelper().getZoomFactor() != null)) {
                     Element e = new Element("score");
@@ -621,11 +662,18 @@ public class ProjectPane extends WebDockablePane {
             }
 
             final Element audioSplitElt = root.getFirstChildElement("audioSplit");
+            final Element analyticsSplitElt = root.getFirstChildElement("analyticsSplit");
             final Element scoreElt = root.getFirstChildElement("score");
             javax.swing.SwingUtilities.invokeLater(() -> javax.swing.SwingUtilities.invokeLater(() -> {    // after the first layout pass, so sizes exist
                 try {
                     if ((audioSplitElt != null) && (this.audioFrame != null))
                         this.audioFrame.setSplitState(audioSplitElt.getAttributeValue("fractions"));
+                } catch (Exception e) {
+                    e.printStackTrace();
+                }
+                try {
+                    if ((analyticsSplitElt != null) && (this.analyticsFrame != null))
+                        this.analyticsFrame.setSplitState(analyticsSplitElt.getAttributeValue("fractions"));
                 } catch (Exception e) {
                     e.printStackTrace();
                 }

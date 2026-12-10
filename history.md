@@ -1,6 +1,10 @@
 ### Version History
 
 
+#### v0.1.50
+- Added performance and audio analytics
+
+
 #### v0.1.49
 - Unified score interaction and workspace UI
 
