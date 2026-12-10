@@ -122,6 +122,7 @@ public class SvgTree extends WebExTree<SvgTreeNode> {
                 if (node.getParent() != null) {
                     this.updateNode(node.getParent());
                 }
+                this.projectPane.getAnnotationManager().notifyChanged();
             }
         });
         menu.add(editTitle);

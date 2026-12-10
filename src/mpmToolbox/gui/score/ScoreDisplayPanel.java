@@ -10,6 +10,8 @@ import meico.mei.Helper;
 import meico.mpm.elements.Performance;
 import meico.supplementary.KeyValue;
 import mpmToolbox.gui.Settings;
+import mpmToolbox.gui.annotations.AnnotationOverlayLayer;
+import mpmToolbox.gui.annotations.AnnotationManager;
 import mpmToolbox.gui.audio.AudioDocumentData;
 import mpmToolbox.gui.mpmEditingTools.MpmEditingTools;
 import mpmToolbox.gui.mpmEditingTools.PlaceAndCreateContextMenu;
@@ -22,6 +24,9 @@ import mpmToolbox.gui.score.interaction.*;
 import mpmToolbox.gui.svgTree.SvgDockableFrame;
 import mpmToolbox.gui.svgTree.SvgTree;
 import mpmToolbox.projectData.SvgData;
+import mpmToolbox.projectData.annotations.AnnotationData;
+import mpmToolbox.projectData.annotations.AnnotationLink;
+import mpmToolbox.projectData.annotations.AnnotationPlacement;
 import mpmToolbox.projectData.score.Score;
 import mpmToolbox.projectData.score.ScoreNode;
 import mpmToolbox.projectData.score.ScorePage;
@@ -34,6 +39,7 @@ import javax.swing.SwingUtilities;
 import java.awt.*;
 import java.awt.event.*;
 import java.awt.geom.GeneralPath;
+import java.awt.geom.NoninvertibleTransformException;
 import java.awt.geom.Point2D;
 import java.util.ArrayList;
 import java.util.Map;
@@ -66,6 +72,9 @@ public class ScoreDisplayPanel extends WebPanel implements MouseWheelListener, M
     private Font performanceSymbolFont = WebLookAndFeel.globalWindowFont.deriveFont(Font.BOLD, (float) (72.0 * this.xWidth / Toolkit.getDefaultToolkit().getScreenResolution()));
 
     private InteractionModeManager interactionModeManager;                  // manages all interaction modes and their UI
+    private final AnnotationOverlayLayer annotationOverlayLayer;
+
+    public AnnotationOverlayLayer getAnnotationOverlayLayer() { return this.annotationOverlayLayer; }
     /**
      * constructor
      *
@@ -73,10 +82,18 @@ public class ScoreDisplayPanel extends WebPanel implements MouseWheelListener, M
      */
     public ScoreDisplayPanel(ScoreDocumentData scoreDocumentData) {
         super();
+        this.setLayout(null);
 
         this.scoreDocumentData = scoreDocumentData;                                                       // store the link to the parent project
         this.scorePage = this.scoreDocumentData.projectPane.getScore().getPage(this.pageIndex);     // load the score page to be displayed
         this.panZoomHelper = new PanZoomHelper(this);                               // initialize the pan/zoom helper
+        this.annotationOverlayLayer = new AnnotationOverlayLayer(this, this.getAnnotationMgr(), AnnotationPlacement.TabType.SCORE);
+        this.configureAnnotationOverlayLayer();
+        this.add(this.annotationOverlayLayer);
+        this.getAnnotationMgr().addActiveListener(() -> {
+            this.applyAnnotationLinkedHighlight(this.getAnnotationMgr().getHovered());
+            this.repaint();
+        });
 
         this.updateOverlayElementsScaleFactor();                                    // compute the initial size of overlay elements
 
@@ -129,6 +146,12 @@ public class ScoreDisplayPanel extends WebPanel implements MouseWheelListener, M
         });
     }
 
+    @Override
+    public void doLayout() {
+        super.doLayout();
+        this.annotationOverlayLayer.setBounds(0, 0, this.getWidth(), this.getHeight());
+    }
+
     /**
      * invoke this method if the MPM tree is deleted or newly created, so the TempoMapPanel can react on it
      */
@@ -144,6 +167,7 @@ public class ScoreDisplayPanel extends WebPanel implements MouseWheelListener, M
     public void onInteractionModeChange() {
         this.setMousePositionInImage(null);
         this.setCursor(Cursor.getDefaultCursor());
+        this.getAnnotationMgr().setHovered(null);
         this.repaint();
     }
 
@@ -257,7 +281,19 @@ public class ScoreDisplayPanel extends WebPanel implements MouseWheelListener, M
         if (this.panZoomHelper.getZoomFactor() == null)
             this.reset();
 
-        Graphics2D g2 = (Graphics2D)g;                              // make g a Graphics2D object so we can use its extended drawing features
+        Graphics2D g2 = (Graphics2D) g.create();                    // draw on a copy, otherwise the pan/zoom transform would also be applied to the child components (annotation overlays)
+        try {
+            this.paintScore(g2);
+        } finally {
+            g2.dispose();
+        }
+    }
+
+    /**
+     * Draw everything in image coordinates.
+     * @param g2 a copy of the component's graphics context
+     */
+    private void paintScore(Graphics2D g2) {
         g2.transform(this.panZoomHelper.getAffineTransform());                         // do the transform on the graphics
 
         // draw light gray background exactly the size of the score image
@@ -278,6 +314,8 @@ public class ScoreDisplayPanel extends WebPanel implements MouseWheelListener, M
 
         // draw score nodes
         this.drawScoreNodes(g2);
+        this.annotationOverlayLayer.sync();                     // the link lines below need up to date overlay bounds
+        this.getAnnotationMgr().drawAnnotationLinkLines(g2, this.scorePage, this.panZoomHelper.getAffineTransform());
 
         // draw interaction feedback
         if (this.interactionModeManager != null) {
@@ -317,6 +355,9 @@ public class ScoreDisplayPanel extends WebPanel implements MouseWheelListener, M
                     }
                     if (currentSvg.getHoveredElement() != null) {
                         currentSvg.renderHighlight(g2, currentSvg.getHoveredElement());
+                    }
+                    for (Element linked : currentSvg.getLinkedElements()) {
+                        currentSvg.renderHighlight(g2, linked);
                     }
                 }
             }
@@ -420,6 +461,7 @@ public class ScoreDisplayPanel extends WebPanel implements MouseWheelListener, M
                         g2.drawString(performanceSymbol, xFont, yFont);
                     }
                 }
+
             }
 
             if (Settings.debug) {
@@ -430,6 +472,189 @@ public class ScoreDisplayPanel extends WebPanel implements MouseWheelListener, M
                 }
             }
         }
+    }
+
+    /**
+     * Get the annotation manager for this score display panel.
+     * @return the annotation manager
+     */
+    private AnnotationManager getAnnotationMgr() {
+        return this.scoreDocumentData.getProjectPane().getAnnotationManager();
+    }
+
+    /**
+     * Tell the overlay layer which placements to show (the current page) and how they map to the zoomed and panned view.
+     */
+    private void configureAnnotationOverlayLayer() {
+        this.annotationOverlayLayer.setVisibleWhen(() -> !this.isOverlayHidden() && (this.scorePage != null));
+        this.annotationOverlayLayer.setPlacementInitializer(placement -> {
+            if (this.scorePage != null) {
+                placement.setSource(this.scorePage.getFile().getAbsolutePath());
+            }
+        });
+        this.annotationOverlayLayer.setLinkResolver(this::resolveAnnotationLink);
+        this.annotationOverlayLayer.setFilter(placement -> (this.scorePage != null) && this.scorePage.getFile().getAbsolutePath().equals(placement.getSource()));
+        this.annotationOverlayLayer.setProjection(new AnnotationOverlayLayer.Projection() {
+            @Override
+            public Point anchor(AnnotationPlacement placement) {
+                this.convertLegacySize(placement);
+                Point2D.Double anchor = new Point2D.Double(placement.getX(), placement.getY());
+                panZoomHelper.getAffineTransform().transform(anchor, anchor);
+                return new Point((int) Math.round(anchor.x), (int) Math.round(anchor.y));
+            }
+
+            /**
+             * Sizes used to be stored in image pixels; they are relative to the image size now (always <= 1).
+             */
+            private void convertLegacySize(AnnotationPlacement placement) {
+                double imgW = imageWidth();
+                double imgH = imageHeight();
+                if ((placement.getWidth() > 1.0) || (placement.getHeight() > 1.0)) {
+                    placement.setWidth(placement.getWidth() / imgW);
+                    placement.setHeight(placement.getHeight() / imgH);
+                }
+            }
+
+            @Override
+            public void moveTo(AnnotationPlacement placement, Point anchor) {
+                try {
+                    Point2D.Double imagePoint = new Point2D.Double(anchor.x, anchor.y);
+                    panZoomHelper.getAffineTransform().inverseTransform(imagePoint, imagePoint);
+                    placement.setX(imagePoint.x);
+                    placement.setY(imagePoint.y);
+                } catch (NoninvertibleTransformException ignored) {
+                    // keep the old position
+                }
+            }
+
+            // the zoom at which the whole page fits into the panel; it is the fixed reference when the annotations do not zoom
+            // the fixed scale (screen pixels per image pixel) that is used when the annotations do not zoom
+            private double fitScale() {
+                return NON_ZOOMING_SCALE;
+            }
+
+            private double xScale() {
+                return getAnnotationMgr().isOverlayZoomEnabled() ? Math.max(1e-6, Math.abs(panZoomHelper.getAffineTransform().getScaleX())) : this.fitScale();
+            }
+
+            private double yScale() {
+                return getAnnotationMgr().isOverlayZoomEnabled() ? Math.max(1e-6, Math.abs(panZoomHelper.getAffineTransform().getScaleY())) : this.fitScale();
+            }
+
+            @Override
+            public double xUnitToPixel() {
+                return overlaySizeFactor() * imageWidth() * this.xScale();
+            }
+
+            @Override
+            public double contentScale() {
+                return ANNOTATION_CONTENT_BASE_SCALE * overlaySizeFactor() * this.xScale();
+            }
+
+            @Override
+            public double yUnitToPixel() {
+                return overlaySizeFactor() * imageHeight() * this.yScale();
+            }
+        });
+    }
+
+    private static final double ANNOTATION_CONTENT_BASE_SCALE = 2.0;   // makes text and padding of score annotations larger by default
+
+    private static final double NON_ZOOMING_SCALE = 0.5;    // fixed scale of non-zooming annotations
+
+    private double imageWidth() {
+        return (this.scorePage == null) ? 1.0 : Math.max(1, this.scorePage.getImage().getWidth(this));
+    }
+
+    private double imageHeight() {
+        return (this.scorePage == null) ? 1.0 : Math.max(1, this.scorePage.getImage().getHeight(this));
+    }
+
+    /**
+     * The factor of the overlay element size setting (1.0 for size 0), it is applied to the annotation overlays as well.
+     */
+    private double overlaySizeFactor() {
+        return Math.pow(1.05, this.scoreDocumentData.getProjectPane().getScore().getOverlayElementSize());
+    }
+    /**
+     * A click while linking an annotation: link the MSM or MPM element or, if there is none, the SVG element at the mouse position.
+     */
+    private AnnotationLink resolveAnnotationLink(MouseEvent mouseEvent) {
+        Element element = this.getOverlayElementAt(mouseEvent);
+        if (element != null) {
+            String id = Helper.getAttributeValue("id", element);
+            if ((id != null) && !id.isEmpty()) {
+                return new AnnotationLink("note".equals(element.getLocalName()) ? AnnotationLink.LinkType.MSM : AnnotationLink.LinkType.MPM, id);
+            }
+        }
+
+        SvgData svgData = this.scorePage.getSvg();
+        if (svgData == null) {
+            return null;
+        }
+        int imgW = this.scorePage.getImage().getWidth(this);
+        int imgH = this.scorePage.getImage().getHeight(this);
+        if ((imgW <= 0) || (imgH <= 0)) {
+            return null;
+        }
+        Point mousePoint = this.mouse2PixelPosition(mouseEvent);
+        Element picked = svgData.pickElementAt(mousePoint.x, mousePoint.y, imgW, imgH);
+        String svgId = (picked == null) ? null : picked.getAttributeValue("id");
+        return ((svgId == null) || svgId.isEmpty()) ? null : new AnnotationLink(AnnotationLink.LinkType.SVG, svgData.getFile().getName() + "#" + svgId);
+    }
+
+    private Element resolveSvgElementById(Element root, String id) {
+        if ((root == null) || (id == null) || id.isEmpty()) {
+            return null;
+        }
+        if (id.equals(root.getAttributeValue("id"))) {
+            return root;
+        }
+        for (int i = 0; i < root.getChildElements().size(); ++i) {
+            Element child = root.getChildElements().get(i);
+            Element match = resolveSvgElementById(child, id);
+            if (match != null) {
+                return match;
+            }
+        }
+        return null;
+    }
+
+    private void clearAnnotationLinkedHighlight() {
+        SvgData svgData = this.scorePage.getSvg();
+        if (svgData != null) {
+            svgData.setHoveredElement(null);
+            svgData.setHighlightedElement(null);
+            svgData.setLinkedElements(null);
+        }
+    }
+
+    private void applyAnnotationLinkedHighlight(AnnotationData annotation) {
+        SvgData svgData = this.scorePage.getSvg();
+        if (svgData == null) {
+            return;
+        }
+        svgData.setLinkedElements(null);
+        if (annotation == null) {
+            return;
+        }
+        AnnotationLink hoveredLink = this.getAnnotationMgr().getHoveredLink();
+        java.util.ArrayList<Element> linked = new java.util.ArrayList<>();
+        for (AnnotationLink link : annotation.getLinks()) {
+            if ((link.getType() != AnnotationLink.LinkType.SVG) || ((hoveredLink != null) && (link != hoveredLink))) {
+                continue;
+            }
+            String target = link.getTarget();
+            int fragmentIndex = target.indexOf('#');
+            if (!target.substring(0, fragmentIndex).equals(svgData.getFile().getName())) {
+                continue;   // the link points into another SVG file
+            }
+            Element svgElement = this.resolveSvgElementById(svgData.getXmlRoot(), target.substring(fragmentIndex + 1));
+            if (svgElement != null) {
+                linked.add(svgElement);
+            }
+        }
+        svgData.setLinkedElements(linked);
     }
 
     /**
@@ -631,10 +856,13 @@ public class ScoreDisplayPanel extends WebPanel implements MouseWheelListener, M
             return;
 
         this.pageIndex++;
+        this.getAnnotationMgr().clearActive();
+        this.clearAnnotationLinkedHighlight();
         this.scorePage = score.getPage(this.pageIndex);
         if (this.scoreDocumentData.getProjectPane().getSvgDockableFrame() != null) {
             this.scoreDocumentData.getProjectPane().getSvgDockableFrame().showSvgsForPage(this.scorePage);
         }
+        this.scoreDocumentData.getProjectPane().getAnnotationDockableFrame().refreshTree();
 
         this.repaint();
     }
@@ -647,10 +875,13 @@ public class ScoreDisplayPanel extends WebPanel implements MouseWheelListener, M
             return;
 
         this.pageIndex--;
+        this.getAnnotationMgr().clearActive();
+        this.clearAnnotationLinkedHighlight();
         this.scorePage = this.scoreDocumentData.projectPane.getScore().getPage(this.pageIndex);
         if (this.scoreDocumentData.getProjectPane().getSvgDockableFrame() != null) {
             this.scoreDocumentData.getProjectPane().getSvgDockableFrame().showSvgsForPage(this.scorePage);
         }
+        this.scoreDocumentData.getProjectPane().getAnnotationDockableFrame().refreshTree();
 
         this.repaint();
     }
@@ -666,12 +897,49 @@ public class ScoreDisplayPanel extends WebPanel implements MouseWheelListener, M
             return;
 
         this.pageIndex = index;
+        this.getAnnotationMgr().clearActive();
+        this.clearAnnotationLinkedHighlight();
         this.scorePage = score.getPage(this.pageIndex);
         if (this.scoreDocumentData.getProjectPane().getSvgDockableFrame() != null) {
             this.scoreDocumentData.getProjectPane().getSvgDockableFrame().showSvgsForPage(this.scorePage);
         }
+        this.scoreDocumentData.getProjectPane().getAnnotationDockableFrame().refreshTree();
 
         this.repaint();
+    }
+
+    public AnnotationData findAnnotationAtScorePosition(double x, double y, double maxDistSquared) {
+        String currentPage = (this.scorePage == null) ? "" : this.scorePage.getFile().getAbsolutePath();
+        AnnotationData nearestAnnotation = null;
+        double nearestDist = Double.MAX_VALUE;
+        for (AnnotationData annotation : this.getAnnotationMgr().getAnnotations()) {
+            AnnotationPlacement placement = annotation.findNearestPlacement(AnnotationPlacement.TabType.SCORE, x, y, currentPage, maxDistSquared);
+            if (placement == null) {
+                continue;
+            }
+            double width = Math.max(1.0, placement.getWidth());
+            double height = Math.max(1.0, placement.getHeight());
+            double dx = 0.0;
+            if (x < placement.getX()) dx = placement.getX() - x;
+            else if (x > (placement.getX() + width)) dx = x - (placement.getX() + width);
+            double dy = 0.0;
+            if (y < placement.getY()) dy = placement.getY() - y;
+            else if (y > (placement.getY() + height)) dy = y - (placement.getY() + height);
+            double dist = (dx * dx) + (dy * dy);
+            if (dist < nearestDist) {
+                nearestDist = dist;
+                nearestAnnotation = annotation;
+            }
+        }
+        return nearestAnnotation;
+    }
+
+    public AnnotationPlacement findNearestScorePlacement(AnnotationData annotation, double x, double y, double maxDistSquared) {
+        if (annotation == null) {
+            return null;
+        }
+        String currentPage = (this.scorePage == null) ? "" : this.scorePage.getFile().getAbsolutePath();
+        return annotation.findNearestPlacement(AnnotationPlacement.TabType.SCORE, x, y, currentPage, maxDistSquared);
     }
 
     /**
@@ -690,6 +958,7 @@ public class ScoreDisplayPanel extends WebPanel implements MouseWheelListener, M
         this.performanceSymbolFont = WebLookAndFeel.globalWindowFont.deriveFont(Font.BOLD, (float) fontSize);
 
         this.repaint();
+        this.annotationOverlayLayer.sync();
     }
 
     /**

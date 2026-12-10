@@ -423,7 +423,7 @@ public class AudioDocumentData extends DocumentData<WebPanel> {
 
     /**
      * Returns all annotation datasets held by this audio frame.
-     * @return the list of MeasurementData objects
+     * @return the list of AnnotationData objects
      */
     public ArrayList<MeasurementData> getAnnotations() {
         return this.annotations;
@@ -431,7 +431,7 @@ public class AudioDocumentData extends DocumentData<WebPanel> {
 
     /**
      * Add an annotation dataset and refresh the panel.
-     * @param data the MeasurementData to add
+     * @param data the AnnotationData to add
      */
     public void addAnnotation(MeasurementData data) {
         if (data == null) return;

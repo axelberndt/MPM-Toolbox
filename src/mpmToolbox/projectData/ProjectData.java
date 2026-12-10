@@ -8,6 +8,8 @@ import meico.msm.Msm;
 import meico.supplementary.KeyValue;
 import meico.xml.XmlBase;
 import mpmToolbox.projectData.audio.Audio;
+import mpmToolbox.gui.annotations.AnnotationManager;
+import mpmToolbox.projectData.annotations.AnnotationData;
 import mpmToolbox.projectData.score.Score;
 import mpmToolbox.projectData.score.ScorePage;
 import mpmToolbox.projectData.SvgData;
@@ -28,7 +30,10 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
+import java.util.function.UnaryOperator;
 
 /**
  * The data structure of an MPM Toolbox project.
@@ -41,6 +46,8 @@ public class ProjectData {
     private final Score score;                                  // the music sheets
     private final ArrayList<Audio> audio = new ArrayList<>();   // a list of audio recordings
     private final ArrayList<SvgData> svgs = new ArrayList<>();  // a list of SVG overlays
+    private final ArrayList<AnnotationData> annotations = new ArrayList<>(); // project-wide annotations
+    private boolean annotationOverlayVisible = true;
 
     /**
      * constructor
@@ -137,6 +144,14 @@ public class ProjectData {
                     ex.printStackTrace();
                 }
             }
+        }
+
+        // load project-wide annotations independently of optional sections like <svgs>
+        Boolean annotationsVisible = AnnotationManager.load(this.xml.getRootElement(), this.annotations,
+                this.msm.getRootElement(), (this.mpm == null) ? null : this.mpm.getRootElement(),
+                this.score, path -> resolveProjectPath(basePath, path));
+        if (annotationsVisible != null) {
+            this.annotationOverlayVisible = annotationsVisible;
         }
     }
 
@@ -398,6 +413,46 @@ public class ProjectData {
     }
 
     /**
+     * Access the project-wide annotations.
+     * @return annotations
+     */
+    public synchronized ArrayList<AnnotationData> getAnnotations() {
+        return this.annotations;
+    }
+
+    /**
+     * Add a project annotation.
+     * @param annotationData annotation to add
+     * @return true if added
+     */
+    public synchronized boolean addAnnotation(AnnotationData annotationData) {
+        if ((annotationData == null) || this.annotations.contains(annotationData)) {
+            return false;
+        }
+        return this.annotations.add(annotationData);
+    }
+
+    /**
+     * Remove a project annotation.
+     * @param annotationData annotation to remove
+     * @return true if removed
+     */
+    public synchronized boolean removeAnnotation(AnnotationData annotationData) {
+        if (annotationData == null) {
+            return false;
+        }
+        return this.annotations.remove(annotationData);
+    }
+
+    public synchronized boolean isAnnotationOverlayVisible() {
+        return this.annotationOverlayVisible;
+    }
+
+    public synchronized void setAnnotationOverlayVisible(boolean annotationOverlayVisible) {
+        this.annotationOverlayVisible = annotationOverlayVisible;
+    }
+
+    /**
      * Add an SVG overlay to the project.
      * @param svg the SvgData to add
      * @return true if added, false if already present or null
@@ -568,6 +623,15 @@ public class ProjectData {
                 svgsElt.appendChild(svgElt);
             }
         }
+
+        // store project-wide annotations
+        AnnotationManager.save(root, this.annotations, this.annotationOverlayVisible, this.score, path -> {
+            try {
+                return Paths.get(file.getParent()).relativize(Paths.get(path)).toString();
+            } catch (Exception ignored) {
+                return path;    // keep absolute page path if relativization fails
+            }
+        });
 
         return this.xml.writeFile();
     }

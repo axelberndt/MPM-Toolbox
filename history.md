@@ -1,6 +1,10 @@
 ### Version History
 
 
+#### v0.1.52
+- Added linked annotations and MEI persistence
+
+
 #### v0.1.51
 - Added SVG overlays, selection and title editing
 

@@ -33,6 +33,22 @@ public class SpectrogramPanel extends PianoRollPanel {
     }
 
     /**
+     * annotations are only rendered while the spectrogram itself is visible
+     */
+    @Override
+    protected boolean isContentVisible() {
+        return super.isContentVisible()
+                && (this.parent.getSpectrogramImage() != null)
+                && !this.noData.isShowing()
+                && ((this.spectrogramSpecs == null) || !this.spectrogramSpecs.isShowing());
+    }
+
+    @Override
+    protected String getAnnotationPaneId() {
+        return "spectrogram";
+    }
+
+    /**
      * draw the waveform
      * @param g
      */

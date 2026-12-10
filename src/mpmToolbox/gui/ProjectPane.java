@@ -19,6 +19,8 @@ import mpmToolbox.projectData.ProjectData;
 import mpmToolbox.gui.audio.MeasurementData;
 import mpmToolbox.gui.audio.AudioDocumentData;
 import mpmToolbox.gui.analytics.AnalyticsDocumentData;
+import mpmToolbox.gui.annotations.AnnotationDockableFrame;
+import mpmToolbox.gui.annotations.AnnotationManager;
 import mpmToolbox.gui.audio.utilities.CsvImportDialog;
 import mpmToolbox.gui.mpmTree.MpmDockableFrame;
 import mpmToolbox.gui.mpmTree.MpmTree;
@@ -32,8 +34,6 @@ import mpmToolbox.gui.score.ScoreDisplayPanel;
 import mpmToolbox.gui.score.ScoreDocumentData;
 import mpmToolbox.projectData.score.ScorePage;
 import mpmToolbox.gui.syncPlayer.SyncPlayer;
-import mpmToolbox.supplementary.Tools;
-import nu.xom.Elements;
 import com.alee.extended.dock.data.DockableContainer;
 import com.alee.extended.tab.DocumentPaneState;
 import com.alee.utils.XmlUtils;
@@ -67,6 +67,8 @@ public class ProjectPane extends WebDockablePane {
     private final MsmTree msmTree;
     private final MpmDockableFrame mpmDockableFrame;
     private final SvgDockableFrame svgDockableFrame;
+    private final AnnotationManager annotationManager = new AnnotationManager(this);   // manages the annotations; must exist before any view that listens to it is created
+    private final AnnotationDockableFrame annotationDockableFrame;
     private final WebDockableFrame playerFrame = new WebDockableFrame("playerFrame", "Sync Player");
     private SyncPlayer syncPlayer = null;
     private ScoreDocumentData scoreFrame = null;
@@ -85,6 +87,7 @@ public class ProjectPane extends WebDockablePane {
         this.msmTree = new MsmTree(this);
         this.mpmDockableFrame = new MpmDockableFrame(this);
         this.svgDockableFrame = new SvgDockableFrame(this);
+        this.annotationDockableFrame = new AnnotationDockableFrame(this);
         this.makeGUI();
     }
 
@@ -100,6 +103,7 @@ public class ProjectPane extends WebDockablePane {
         this.msmTree = new MsmTree(this);
         this.mpmDockableFrame = new MpmDockableFrame(this);
         this.svgDockableFrame = new SvgDockableFrame(this);
+        this.annotationDockableFrame = new AnnotationDockableFrame(this);
         this.makeGUI();
     }
 
@@ -117,6 +121,7 @@ public class ProjectPane extends WebDockablePane {
         this.msmTree = new MsmTree(this);
         this.mpmDockableFrame = new MpmDockableFrame(this);
         this.svgDockableFrame = new SvgDockableFrame(this);
+        this.annotationDockableFrame = new AnnotationDockableFrame(this);
         this.makeGUI();
     }
 
@@ -164,6 +169,7 @@ public class ProjectPane extends WebDockablePane {
         this.msmTree = new MsmTree(this);
         this.mpmDockableFrame = new MpmDockableFrame(this);
         this.svgDockableFrame = new SvgDockableFrame(this);
+        this.annotationDockableFrame = new AnnotationDockableFrame(this);
         this.makeGUI();
     }
 
@@ -186,6 +192,7 @@ public class ProjectPane extends WebDockablePane {
         this.makePlayerFrame();                                             // the Sync Player in a dockable pane
 
         this.addFrame(this.msmTree.getDockableFrame());                     // add the MSM tree to the UI
+        this.addFrame(this.annotationDockableFrame);                        // project annotations panel
         this.addFrame(this.mpmDockableFrame);                               // the MPM tree is displayed in a dockable pane
         this.addFrame(this.svgDockableFrame);                               // the SVG tree is displayed in a dockable pane
 
@@ -442,8 +449,10 @@ public class ProjectPane extends WebDockablePane {
      * @param file
      */
     public void addScorePage(File file) {
-        if (this.data.addScorePage(file) != null)
+        if (this.data.addScorePage(file) != null) {
             this.scoreFrame.addScorePage(file);
+            this.annotationDockableFrame.refreshTree();
+        }
     }
 
     /**
@@ -453,6 +462,7 @@ public class ProjectPane extends WebDockablePane {
     public void addScorePdf(File pdf) {
         for (ScorePage scorePage : this.data.addScorePdf(pdf))
             this.scoreFrame.addScorePage(scorePage.getFile());
+        this.annotationDockableFrame.refreshTree();
         // switch to the Score tab
         this.tabs.setSelected(this.scoreFrame);
     }
@@ -473,6 +483,7 @@ public class ProjectPane extends WebDockablePane {
         this.data.removeScorePage(index);                       // delete the page from the project data structure
         this.scoreFrame.removeScorePage(index);
         this.svgDockableFrame.refreshForCurrentPage();
+        this.annotationDockableFrame.refreshTree();
     }
 
     /**
@@ -515,38 +526,19 @@ public class ProjectPane extends WebDockablePane {
     }
 
     /**
-     * Load annotation data from a CSV file into the MeasurePanel.
-     * Opens a dialog to let the user configure column types and units.
-     * @param file the CSV file
-     */
-    public void loadAnnotationCsv(File file) {
-        CsvImportDialog dialog = new CsvImportDialog(file, this.audioFrame.getAnnotations());
-        if (!dialog.showDialog())
-            return;
-
-        MeasurementData built = dialog.buildMeasurementData();
-        if (built == null) {
-            System.err.println("No valid annotation data found in " + file.getAbsolutePath());
-            return;
-        }
-
-        System.out.println("Loaded " + built.getRowCount() + " rows from " + file.getAbsolutePath());
-
-        MeasurementData target = dialog.getTargetMeasurementData();
-        if (target != null)
-            this.audioFrame.replaceAnnotation(target, built);
-        else
-            this.audioFrame.addAnnotation(built);
-
-        this.tabs.setSelected(this.audioFrame);
-    }
-
-    /**
      * access the SVG dockable frame
      * @return
      */
     public SvgDockableFrame getSvgDockableFrame() {
         return this.svgDockableFrame;
+    }
+
+    public AnnotationDockableFrame getAnnotationDockableFrame() {
+        return this.annotationDockableFrame;
+    }
+
+    public AnnotationManager getAnnotationManager() {
+        return this.annotationManager;
     }
 
     /**
@@ -597,6 +589,33 @@ public class ProjectPane extends WebDockablePane {
             return this.scoreFrame.getScoreDisplay().getScorePage();
         }
         return this.getScore().isEmpty() ? null : this.getScore().getPage(0);
+    }
+
+    /**
+     * Load annotation data from a CSV file into the AnnotationPanel.
+     * Opens a dialog to let the user configure column types and units.
+     * @param file the CSV file
+     */
+    public void loadAnnotationCsv(File file) {
+        CsvImportDialog dialog = new CsvImportDialog(file, this.audioFrame.getAnnotations());
+        if (!dialog.showDialog())
+            return;
+
+        MeasurementData built = dialog.buildMeasurementData();
+        if (built == null) {
+            System.err.println("No valid annotation data found in " + file.getAbsolutePath());
+            return;
+        }
+
+        System.out.println("Loaded " + built.getRowCount() + " rows from " + file.getAbsolutePath());
+
+        MeasurementData target = dialog.getTargetMeasurementData();
+        if (target != null)
+            this.audioFrame.replaceAnnotation(target, built);
+        else
+            this.audioFrame.addAnnotation(built);
+
+        this.tabs.setSelected(this.audioFrame);
     }
 
     /**

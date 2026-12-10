@@ -332,6 +332,33 @@ public class MpmToolbox {
         svgMenu.add(new WebMenuItem("pick Color"));     // placeholder so the menu is non-empty until first opened
         view.add(svgMenu);
 
+        WebMenu annotationMenu = new WebMenu("Annotation");
+        annotationMenu.addMenuListener(new javax.swing.event.MenuListener() {
+            @Override
+            public void menuSelected(javax.swing.event.MenuEvent e) {
+                annotationMenu.removeAll();
+                ProjectPane pane = getProjectPane();
+                if (pane == null) {
+                    annotationMenu.add(disabledItem());
+                    return;
+                }
+
+                WebMenuItem toggleVisibility = new WebMenuItem(pane.getAnnotationManager().isOverlayVisible() ? "Hide Annotation Overlay" : "Show Annotation Overlay");
+                toggleVisibility.addActionListener(actionEvent -> pane.getAnnotationManager().setOverlayVisible(!pane.getAnnotationManager().isOverlayVisible()));
+                annotationMenu.add(toggleVisibility);
+
+                WebMenuItem toggleZoom = new WebMenuItem(pane.getAnnotationManager().isOverlayZoomEnabled() ? "Don't Zoom Annotations with Score" : "Zoom Annotations with Score");
+                toggleZoom.addActionListener(actionEvent -> pane.getAnnotationManager().setOverlayZoomEnabled(!pane.getAnnotationManager().isOverlayZoomEnabled()));
+                annotationMenu.add(toggleZoom);
+            }
+            @Override
+            public void menuDeselected(javax.swing.event.MenuEvent e) {}
+            @Override
+            public void menuCanceled(javax.swing.event.MenuEvent e) {}
+        });
+        annotationMenu.add(new WebMenuItem("Hide Annotation Overlay"));  // placeholder so the menu is non-empty until first opened
+        view.add(annotationMenu);
+
         // help menu
         WebMenu help = new WebMenu("Help");
         help.setMnemonic('h');
