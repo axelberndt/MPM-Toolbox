@@ -1,6 +1,10 @@
 ### Version History
 
 
+#### v0.1.47
+- Added CSV measurements and alignment snapping
+
+
 #### v0.1.46
 - Added ornament definitions and note-matrix editing
 
