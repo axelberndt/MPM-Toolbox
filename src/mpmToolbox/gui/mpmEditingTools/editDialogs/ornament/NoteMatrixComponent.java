@@ -11,6 +11,7 @@ import javax.swing.*;
 import java.awt.*;
 import java.awt.event.*;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.TreeMap;
@@ -183,7 +184,7 @@ public class NoteMatrixComponent extends WebPanel {
         for (Element note : this.allMsmNotes)
             // Keep only the MSM note whose ID matches the principal selection.
             if (this.principalId.equals(xmlId(note)))
-                return java.util.Collections.singletonList(note);
+                return Collections.singletonList(note);
         return this.allMsmNotes;
     }
 
@@ -271,12 +272,11 @@ public class NoteMatrixComponent extends WebPanel {
     /**
      * By default there is one column in which the MSM notes are marked (only the principal note if one is specified).
      * It is rebuilt as long as the user has not edited the matrix.
-     * @return true if the column has been (re)built
      */
-    private boolean rebuildDefaultColumn() {
+    private void rebuildDefaultColumn() {
         // Preserve a user-edited matrix instead of recreating its default column.
         if ((this.columns != 0) && !this.defaultColumn)
-            return false;
+            return;
         Double principalPitch = (this.principalId == null) ? null : this.findPitch(this.principalId);
         this.columns = 1;
         this.defaultColumn = true;
@@ -286,7 +286,6 @@ public class NoteMatrixComponent extends WebPanel {
             row.hits = new ArrayList<>();
             row.hits.add(row.isMsm() && ((principalPitch == null) || (row.pitch == principalPitch)));
         }
-        return true;
     }
 
     /**
@@ -295,10 +294,8 @@ public class NoteMatrixComponent extends WebPanel {
      */
     public void setExtraNotes(List<Element> ornamentNotes) {
         this.canvas.stopEdit();
-        for (Row r : new ArrayList<>(this.rows.values()))
-            // Remove only additional rows before replacing the supplied notes.
-            if (!r.isMsm())
-                this.rows.remove(r.pitch);
+        // Remove only additional rows before replacing the supplied notes.
+        this.rows.values().removeIf(row -> !row.isMsm());
 
         for (Element n : ornamentNotes) {
             Double pitch = parsePitch(n);
@@ -407,9 +404,7 @@ public class NoteMatrixComponent extends WebPanel {
             chord.add(pitch);
             return;
         }
-        ArrayList<Double> singleNoteColumn = new ArrayList<>();
-        singleNoteColumn.add(pitch);
-        order.columns.add(singleNoteColumn);
+        order.columns.add(Collections.singletonList(pitch));
     }
 
     /**
@@ -489,55 +484,33 @@ public class NoteMatrixComponent extends WebPanel {
         ArrayList<Element> notes = new ArrayList<>();
         for (Row row : this.rows.values()) {
             // Omit unused rows when the caller requests only referenced notes.
-            if (onlyUsed && !row.hits.contains(true))
+            // The renderer resolves note-order IDs among the ornament's children:
+            // MSM rows need a minimal reference element only for the used-notes export.
+            if ((onlyUsed && !row.hits.contains(true)) || (row.isMsm() && !onlyUsed))
                 continue;
-            // MSM rows need a minimal child note only when they are referenced by the order.
-            if (row.isMsm()) {
-                // The renderer resolves every note-order ID among the ornament's children.
-                // Include the MSM reference element only for the used-notes export.
-                if (onlyUsed)
-                    notes.add(this.createMsmNoteCopy(row));
-            } else {
-                notes.add(this.createExtraNote(row));
-            }
+            notes.add(this.createNote(row));
         }
         return notes;
     }
 
     /**
-     * Creates the minimal ornament note element required to reference an MSM note in the order.
-     * @param row MSM row to copy
-     * @return a detached MPM note element carrying its pitch and XML ID
-     */
-    private Element createMsmNoteCopy(Row row) {
-        Element note = new Element("note", Mpm.MPM_NAMESPACE);
-        note.addAttribute(new Attribute("midi.pitch", pitchString(row.pitch)));
-        note.addAttribute(new Attribute("intm", "0.0hs"));
-        note.addAttribute(new Attribute("xml:id", XML_NS, row.id));
-        return note;
-    }
-
-    /**
-     * Copies an additional note's attributes and updates its pitch and XML ID.
-     * @param row additional note row to serialize
+     * Creates a minimal MSM reference or copies an additional note's attributes,
+     * then writes the row's current pitch and XML ID.
+     * @param row note row to serialize
      * @return a detached MPM note element
      */
-    private Element createExtraNote(Row row) {
+    private Element createNote(Row row) {
         Element note = new Element("note", Mpm.MPM_NAMESPACE);
         // Copy source ornament attributes when an original element is available.
-        if (row.extraXml != null) {
+        if (!row.isMsm() && (row.extraXml != null)) {
             for (int i = 0; i < row.extraXml.getAttributeCount(); ++i)
                 note.addAttribute((Attribute) row.extraXml.getAttribute(i).copy());
         }
-        Attribute pitchAttribute = note.getAttribute("midi.pitch");
-        // Remove the old pitch before writing the row?s current pitch.
-        if (pitchAttribute != null)
-            note.removeAttribute(pitchAttribute);
-        Attribute idAttribute = note.getAttribute("id", XML_NS);
-        // Remove the old XML ID before writing the row?s current ID.
-        if (idAttribute != null)
-            note.removeAttribute(idAttribute);
+        // XOM replaces (removes and re-appends) existing attributes with the same local name and namespace.
         note.addAttribute(new Attribute("midi.pitch", pitchString(row.pitch)));
+        // The minimal MSM reference element carries a zero intensity.
+        if (row.isMsm())
+            note.addAttribute(new Attribute("intm", "0.0hs"));
         note.addAttribute(new Attribute("xml:id", XML_NS, row.id));
         return note;
     }
@@ -548,8 +521,7 @@ public class NoteMatrixComponent extends WebPanel {
      * @return XML ID value, or null if absent
      */
     private static String xmlId(Element element) {
-        Attribute id = element.getAttribute("id", XML_NS);
-        return (id == null) ? null : id.getValue();
+        return element.getAttributeValue("id", XML_NS);
     }
 
     /**
@@ -738,7 +710,7 @@ public class NoteMatrixComponent extends WebPanel {
 
     private enum Drag {NONE, CREATE, LEFT, RIGHT, MOVE}
 
-    private enum Pointer {NONE, UP, DOWN, LEFT, RIGHT}
+    private enum Pointer {UP, DOWN, LEFT, RIGHT}
 
     /**
      * Holds the hit-test results for the current mouse position.
@@ -1168,20 +1140,11 @@ public class NoteMatrixComponent extends WebPanel {
          * @return true if the removal flag consumed the click
          */
         private boolean handleColumnRemovalClick(Point point, int rowIndex, int rowCount) {
-            int mx = this.mx();
             // Only an enabled matrix removal flag under the final row can remove a column.
-            if (!matrixEnabled || (rowIndex != rowCount) || (point.x < mx)
-                    || (point.x >= mx + columns * COL_W))
-                return false;
-            int column = (point.x - mx) / COL_W;
-            int buttonCenter = mx + column * COL_W + COL_W / 2;
-            boolean inFlag = Math.abs(point.x - buttonCenter) <= FLAG_W / 2;
-            boolean inFlagY = (point.y >= this.rowY(rowCount) + 6)
-                    && (point.y < this.rowY(rowCount) + 6 + FLAG_H);
             // Require the pointer to lie within both dimensions of the removal flag.
-            if (!inFlag || !inFlagY)
+            if (!matrixEnabled || (rowIndex != rowCount) || !this.isColumnRemovalFlag(point))
                 return false;
-            removeColumn(column);
+            removeColumn((point.x - this.mx()) / COL_W);
             return true;
         }
 
@@ -1610,11 +1573,7 @@ public class NoteMatrixComponent extends WebPanel {
                 Row row = displayedRows.get(rowIndex);
                 int top = this.rowY(rowIndex);
                 boolean hovered = rowIndex == this.hoverRow;
-                Color noteColor = row.isMsm() ? MSM_COLOR : EXTRA_COLOR;
                 Color hitColor = row.isMsm() ? MSM_COLOR : Settings.scorePerformanceColor;
-                // Fall back to the component foreground when the note color is unavailable.
-                if (noteColor == null)
-                    noteColor = foreground;
 
                 for (int column = 0; column < columns; ++column) {
                     int columnX = matrixX + column * COL_W;
