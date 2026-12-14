@@ -8,6 +8,7 @@ import com.alee.laf.tree.TreeNodeParameters;
 import com.alee.laf.tree.UniqueNode;
 import meico.mei.Helper;
 import meico.mpm.elements.*;
+import meico.mpm.elements.TemporalValue;
 import meico.mpm.elements.maps.GenericMap;
 import meico.mpm.elements.maps.ImprecisionMap;
 import meico.mpm.elements.metadata.Author;
@@ -165,6 +166,13 @@ public class MpmTreeNode extends UniqueNode<MpmTreeNode, Object> implements Text
                 case "ornament":
                     this.type = MpmNodeType.ornament;
                     break;
+                case "note":
+                    Element parentElt = (Element) ((Element) object).getParent();
+                    if (parentElt != null && parentElt.getLocalName().equals("ornament"))
+                        this.type = MpmNodeType.ornamentNote;
+                    else
+                        this.type = MpmNodeType.xmlElement;
+                    break;
                 case "rubato":
                     this.type = MpmNodeType.rubato;
                     break;
@@ -289,16 +297,8 @@ public class MpmTreeNode extends UniqueNode<MpmTreeNode, Object> implements Text
 
             case temporalSpread:
                 OrnamentDef.TemporalSpread temporalSpread = (OrnamentDef.TemporalSpread) this.getUserObject();
-                this.name = "temporalSpread [" + temporalSpread.frameStart + ", " + temporalSpread.getFrameLength() + "]";
-                switch (temporalSpread.frameDomain) {
-                    case Milliseconds:
-                        this.name = this.name.concat(" ms");
-                        break;
-                    case Ticks:
-                    default:
-                        this.name = this.name.concat(" ticks");
-                        break;
-                }
+
+                this.name = "temporalSpread [" + temporalSpread.frameStart.toString() + ", " + temporalSpread.frameLength.toString() + "]";
                 switch (temporalSpread.noteOffShift) {
                     case True:
                     case False:
@@ -418,6 +418,17 @@ public class MpmTreeNode extends UniqueNode<MpmTreeNode, Object> implements Text
                 Attribute nameRef = ((Element) this.getUserObject()).getAttribute("name.ref");
                 if (nameRef != null)
                     this.name = "ornament " + nameRef.getValue();
+                break;
+            }
+            case ornamentNote: {
+                Element noteElt = (Element) this.getUserObject();
+                Attribute pitch = noteElt.getAttribute("pitchname");
+                Attribute octave = noteElt.getAttribute("octave");
+                Attribute duration = noteElt.getAttribute("duration");
+                this.name = "note";
+                if (pitch != null)  this.name += " " + pitch.getValue();
+                if (octave != null) this.name += ", oct=" + octave.getValue();
+                if (duration != null) this.name += ", dur=" + duration.getValue();
                 break;
             }
             case rubatoMap:
@@ -628,6 +639,7 @@ public class MpmTreeNode extends UniqueNode<MpmTreeNode, Object> implements Text
             case distributionCorrelatedBrownianNoise:
             case distributionCorrelatedCompensatingTriangle:
             case ornament:
+            case ornamentNote:
             case rubato:
             case tempo:
             case style:
@@ -932,6 +944,7 @@ public class MpmTreeNode extends UniqueNode<MpmTreeNode, Object> implements Text
         accentuationPattern,
         ornamentationMap,
         ornament,
+        ornamentNote,
         rubatoMap,
         rubato,
         tempoMap,
