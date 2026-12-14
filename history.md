@@ -2,7 +2,8 @@
 
 
 #### v0.1.46
-- Added ornament definitions and note-matrix editing
+- Added ornament definitions and note-matrix editing.
+- Meico udate to v0.12.1.
 
 
 #### v0.1.45

@@ -124,7 +124,7 @@ public class TemporalSpreadVisualizer extends WebPanel {
 
     /**
      * set the frame length value and repaint
-     * @param frameLength must be >= 0
+     * @param frameLength must be greater or equal 0
      */
     public void setFrameLength(double frameLength) {
         this.frameLength = Math.max(0.0, frameLength);
@@ -133,7 +133,7 @@ public class TemporalSpreadVisualizer extends WebPanel {
 
     /**
      * set the intensity value and repaint
-     * @param intensity must be >= 0
+     * @param intensity must be greater or equal 0
      */
     public void setIntensity(double intensity) {
         this.intensity = Math.max(0.0, intensity);
@@ -152,8 +152,8 @@ public class TemporalSpreadVisualizer extends WebPanel {
     /**
      * update all parameters at once and repaint once
      * @param frameStart
-     * @param frameLength must be >= 0
-     * @param intensity   must be >= 0
+     * @param frameLength must be greater or equal 0
+     * @param intensity   must be greater or equal 0
      * @param atEnd
      */
     public void setAll(double frameStart, double frameLength, double intensity, boolean atEnd) {
