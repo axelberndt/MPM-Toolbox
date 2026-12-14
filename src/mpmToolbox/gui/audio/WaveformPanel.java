@@ -9,7 +9,6 @@ import mpmToolbox.supplementary.Tools;
 
 import java.awt.*;
 import java.awt.event.MouseEvent;
-import java.awt.event.MouseWheelEvent;
 
 /**
  * This class represents the waveform display in the audio tab.
@@ -41,6 +40,8 @@ public class WaveformPanel extends PianoRollPanel {
         this.drawPianoRoll(g2);
         this.drawPlaybackCursor(g2);
 
+        this.paintMeasurements(g2);
+
         // draw the mouse cursor
         if (this.drawMouseCursor(g2)) {
             // print info text
@@ -49,6 +50,7 @@ public class WaveformPanel extends PianoRollPanel {
             g2.setColor(Color.LIGHT_GRAY);
             g2.drawString("Sample No.: " + sampleIndex, 2, Settings.getDefaultFontSize());
             g2.drawString("Milliseconds: " + millisec, 2, Settings.getDefaultFontSize() * 2.25f);
+            this.paintMeasurementMouseInfo(g2, millisec);
         }
     }
 
